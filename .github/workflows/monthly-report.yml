@@ -1,8 +1,10 @@
 name: Aylık Model Rapor e-postası
 
-# Her ayın 1'inde 17:15 TR: yayındaki sitenin Model Rapor sayfası PDF'e basılır ve e-postayla
-# gönderilir (18:00'e kadar ulaşır). Site önceki akşam ayın son işlem günüyle güncellendiği için
-# rapor biten ayı kapsar. GitHub sırası yoğunken çalışma saatlerce gecikebilir ya da hiç başlamayabilir;
+# Her ayın 3'ünde 17:15 TR: yayındaki sitenin Model Rapor sayfası PDF'e basılır ve e-postayla
+# gönderilir (18:00'e kadar ulaşır). TÜİK biten ayın TÜFE'sini 3'ünde 10:00'da açıklar; site o sabah
+# yeniden derlenir (Supabase zamanlayıcısı), böylece raporda biten ayın enflasyonu yer alır.
+# 17:15'te TÜFE iki kaynakta da (TEFAS Quant, Analiz) yayında değilse e-posta o gün gönderilmez; 4'ünde
+# yeniden bakılır, 5'inde TÜFE yine yoksa beklemeden gönderilir (scripts/cpi_ready.py). GitHub sırası yoğunken çalışma saatlerce gecikebilir ya da hiç başlamayabilir;
 # bu yüzden iş 13:07'de başlar ve 17:15'e kadar hazır bekler (ilki başlamazsa 14:41 ve 17:13
 # başlangıçları devreye girer; saat başı/buçuk en çok atlanan dakikalar olduğu için kaçınılır).
 # 18:37, 19:29 ve 20:23'teki yedek çalışmalar e-posta gitmediyse gönderir,
@@ -15,17 +17,17 @@ name: Aylık Model Rapor e-postası
 
 on:
   schedule:
-    - cron: '7 10 1 * *'     # hazırlık 13:07 TR, 17:15'e kadar bekler
-    - cron: '41 11 1 * *'    # hazırlık 14:41 TR
-    - cron: '13 14 1 * *'    # 17:13 TR
-    - cron: '37 15 1 * *'    # yedek 18:37 TR
-    - cron: '29 16 1 * *'    # yedek 19:29 TR
-    - cron: '23 17 1 * *'    # yedek 20:23 TR
+    - cron: '7 10 3-5 * *'     # hazırlık 13:07 TR, 17:15'e kadar bekler
+    - cron: '41 11 3-5 * *'    # hazırlık 14:41 TR
+    - cron: '13 14 3-5 * *'    # 17:13 TR
+    - cron: '37 15 3-5 * *'    # yedek 18:37 TR
+    - cron: '29 16 3-5 * *'    # yedek 19:29 TR
+    - cron: '23 17 3-5 * *'    # yedek 20:23 TR
   # Dış zamanlayıcı (Analiz'in Supabase'i) "otomatik: true" ile tetikler; zamanlanmış gibi davranır.
   workflow_dispatch:
     inputs:
       otomatik:
-        description: 'Zamanlanmış gibi: 17:15 bekle, ay içinde yalnızca bir kez gönder (dış zamanlayıcı)'
+        description: 'Zamanlanmış gibi: 17:15 bekle, TÜFE hazırsa gönder, ay içinde yalnızca bir kez (dış zamanlayıcı)'
         type: boolean
         default: false
 
@@ -64,15 +66,22 @@ jobs:
           now=$(date -u +%s); target=$(date -u -d "$(date -u +%F) 14:15" +%s)
           if [ "$target" -gt "$now" ]; then echo "$(( (target - now) / 60 )) dk bekleniyor"; sleep $(( target - now )); fi
 
+      # Biten ayın TÜFE'si yayında değilse bu çalışma göndermez (ertesi gün yeniden bakılır; 5'inde beklemeden gider).
+      # Elle çalıştırmada bakılmaz.
       - uses: actions/checkout@v5
         if: steps.isaret.outputs.cache-hit != 'true'
+      - name: TÜFE hazır mı?
+        id: tufe
+        if: (github.event_name == 'schedule' || github.event.inputs.otomatik == 'true') && steps.isaret.outputs.cache-hit != 'true'
+        run: python3 scripts/cpi_ready.py --site-url "${SITE_URL}"
+
       - uses: actions/setup-python@v6
-        if: steps.isaret.outputs.cache-hit != 'true'
+        if: steps.isaret.outputs.cache-hit != 'true' && steps.tufe.outputs.ready != 'false'
         with:
           python-version: '3.12'
 
       - name: Raporu PDF'e bas
-        if: steps.isaret.outputs.cache-hit != 'true'
+        if: steps.isaret.outputs.cache-hit != 'true' && steps.tufe.outputs.ready != 'false'
         run: |
           google-chrome --headless=new --no-sandbox --disable-gpu --no-pdf-header-footer --window-size=1280,1600 \
             --run-all-compositor-stages-before-draw --virtual-time-budget=20000 \
@@ -81,7 +90,7 @@ jobs:
 
       # Portföy yalnızca bu adımda tarayıcıya verilir ve PDF'e basılır; siteye ya da depoya yazılmaz.
       - name: Kişisel portföy raporunu PDF'e bas
-        if: steps.isaret.outputs.cache-hit != 'true'
+        if: steps.isaret.outputs.cache-hit != 'true' && steps.tufe.outputs.ready != 'false'
         continue-on-error: true
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -92,7 +101,7 @@ jobs:
           python scripts/portfolio_pdf.py --site-url "${SITE_URL}" --out portfoy-rapor.pdf
 
       - name: E-postayı gönder
-        if: steps.isaret.outputs.cache-hit != 'true'
+        if: steps.isaret.outputs.cache-hit != 'true' && steps.tufe.outputs.ready != 'false'
         env:
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}

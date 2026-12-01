@@ -1,4 +1,4 @@
-// Aylık rapor bildirimleri (Web Push): ayın 1'i ve son günü 09:00 ve 18:00'de gelir.
+// Aylık rapor bildirimleri (Web Push): ayın 3'ü (rapor günü) ve 2'si (hatırlatma) 09:00 ve 18:00'de gelir.
 // Telefonda üst çubuktaki zil simgesi durumu gösterir ve dokununca açıp kapatır. iPhone bildirime yalnızca
 // ana ekrana eklenmiş uygulamada ve bir dokunuşla izin verdirir. Abonelik Analiz hesabına
 // (Supabase push_subscriptions, app: "tefas-quant") yazılır; gönderimi Analiz deposundaki GitHub işi yapar.
@@ -68,7 +68,7 @@ function card(inner) {
   if (!box) return null;
   box.innerHTML = `<section class="card push-card"><h2>Aylık rapor bildirimleri
       <button class="icon-btn push-close" type="button" aria-label="Kapat">✕</button></h2>
-    <p>Ayın 1'inde (raporlar bugün gelecek / gönderildi) ve ayın son gününde (raporlar yarın gelecek) saat 09:00 ve 18:00'de gelir.</p>${inner}</section>`;
+    <p>Ayın 3'ünde (raporlar bugün gelecek / gönderildi) ve 2'sinde (raporlar yarın gelecek) saat 09:00 ve 18:00'de gelir. Raporlar biten ayın TÜFE'si açıklandıktan sonra (3'ünde 10:00) hazırlanır.</p>${inner}</section>`;
   box.hidden = false;
   box.querySelector(".push-close").addEventListener("click", () => (box.hidden = true));
   return box;
@@ -95,7 +95,7 @@ export async function initPush() {
     await enable(sb, permP);
     document.getElementById("pushSetup").hidden = true;
     const { data: { user } } = await sb.auth.getUser();
-    toast(`Bildirimler açıldı (${user?.email || "hesap"}) · ayın 1'i ve son günü 09:00 ve 18:00`);
+    toast(`Bildirimler açıldı (${user?.email || "hesap"}) · ayın 2'si ve 3'ü 09:00 ve 18:00`);
     await paint();
   };
 

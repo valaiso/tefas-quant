@@ -26,8 +26,19 @@ const tlS = (v) => (v == null || !isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ?
 
 // ------------------------------------------------------------------ portföy durumu
 let statePromise = null;
+/**
+ * Portföy durumu. state: hesap kopyası (temerrütteki fonların değeri günlük kayıttan düşülmüş; getiri, değer ve
+ * kıyaslar bununla hesaplanır), raw: Analiz'deki ham durum, frozen: temerrütteki fonlar ve son değerleri.
+ */
 function portfolioState() {
-  return (statePromise ||= (async () => {
+  return (statePromise ||= readState().then((ps) => {
+    if (!ps?.state) return ps;
+    const { state, frozen } = PR.excludeFrozen(ps.state);
+    return { ...ps, raw: ps.state, state, frozen };
+  }));
+}
+function readState() {
+  return ((async () => {
     if (window.__TQ_PORTFOLIO__) return { state: window.__TQ_PORTFOLIO__, source: "rapor" };
     let local = null;
     try { local = JSON.parse(localStorage.getItem(LOCAL_KEY)); } catch { /* özel pencere */ }
@@ -58,7 +69,16 @@ let analizPromise = null;
 function analiz() {
   return (analizPromise ||= Promise.all(["calendar.json", "benchmarks.json", "funds.json"].map((f) =>
     fetch(`${ANALIZ}data/${f}`).then((r) => { if (!r.ok) throw new Error(`Analiz ${f}: ${r.status}`); return r.json(); })))
-    .then(([cal, bench, funds]) => ({ cal, bench, meta: new Map(funds.map((f) => [f.code, f])) })));
+    .then(([cal, bench, funds]) => {
+      // TÜFE açıklandığı güne hizalı gelir; raporlarda ölçüldüğü aya taşınır (Kasım raporu = Kasım enflasyonu)
+      let cpiKnownTo = null;
+      if (Array.isArray(bench?.TUFE?.values) && bench.TUFE.values.length === cal.length) {
+        const c = PR.cpiByMeasuredMonth(cal, bench.TUFE.values);
+        bench = { ...bench, TUFE: { ...bench.TUFE, values: c.values } };
+        cpiKnownTo = c.knownTo;
+      }
+      return { cal, bench, cpiKnownTo, meta: new Map(funds.map((f) => [f.code, f])) };
+    }));
 }
 /** Takvimde verilen güne kadarki son indeks. */
 function idxOn(cal, iso) {
@@ -159,11 +179,13 @@ async function dailySet(state, cut = null) {
   const pf = portfolioIndex(state);
   const dates = [...new Set([...D.dates, ...pf.dates])].filter((d) => !cut || d <= cut).sort();
   const series = {};
+  let cpiKnownTo = null;
   for (const [k, v] of Object.entries(D.series)) series[k] = ffill(D.dates, v, dates);
   // Kıyaslar (PPF, altın, dolar, S&P 500, TÜFE) raporun 1. sayfasıyla aynı kaynaktan: Analiz'in serileri. Böylece aynı
   // günler için aynı kıyas rapordaki her yerde aynı rakamı verir; modeller TEFAS Quant verisinden gelir.
   try {
     const az = await analiz();
+    cpiKnownTo = az.cpiKnownTo;
     const SRC = { ppf: "PARAPIYASASI", gold: "GRAMALTIN", usd: "USDTRY", sp500: "SP500TL", tufe: "TUFE" };
     for (const [k, ak] of Object.entries(SRC)) {
       const v = az.bench?.[ak]?.values;
@@ -175,7 +197,7 @@ async function dailySet(state, cut = null) {
   const portfolio = pf.dates.length ? ffill(pf.dates, pf.values, dates, pf.dates[pf.dates.length - 1]) : dates.map(() => null);
   const models = rep.models.map((m) => ({ key: m.key, label: m.label, kind: m.kind })).filter((m) => series[m.key]);
   const bench = R.BENCH.filter(([b]) => series[b]).map(([key, label, color]) => ({ key, label, color }));
-  return { rep, dates, series, portfolio, models, bench, pfirst: pf.dates[0] || null, plast: pf.dates[pf.dates.length - 1] || null, pdays: pf.dates.length };
+  return { rep, dates, series, portfolio, models, bench, cpiKnownTo, pfirst: pf.dates[0] || null, plast: pf.dates[pf.dates.length - 1] || null, pdays: pf.dates.length };
 }
 
 /** Bir serinin [from, to] arasındaki getirisi (%): from'dan sonraki ilk dolu gün → to'ya kadarki son dolu gün. */
@@ -198,6 +220,15 @@ const isoMinus = (iso, { days = 0, months = 0 }) => {
 const fundGrade = (store, code) => store.byCode.get(code)?.g;
 /** TÜFE aylık açıklanır: dönem boyunca endeks hiç değişmediyse o ay henüz açıklanmamıştır (0 değil, boş). */
 const tufeOrNull = (key, v) => (key === "tufe" && v != null && Math.abs(v) < 1e-9 ? null : v);
+/** TÜFE hücresi: dönem açıklanmamış aya uzanıyorsa tahminidir, yıldızla işaretlenir. */
+const tufeCell = (ds, v, to) => (v == null ? "açıklanmadı" : `${R.pctS(v, 2)}${PR.cpiEstimated(ds?.cpiKnownTo, to) ? "*" : ""}`);
+/** Tahmini TÜFE notu (yalnızca tahmin varsa). */
+const cpiNote = (knownTo) => (knownTo
+  ? `TÜFE* tahminidir: ${PR.monthLabel(PR.nextMonth(knownTo))} enflasyonu henüz açıklanmadı; son açıklanan ${PR.monthLabel(knownTo)} aylık oranıyla uzatıldı.` : "");
+
+/** Temerrütteki fonlar: portföyde görünür, hesaplara girmez. */
+const frozenNote = (fz) => `${fz.codes.join(", ")} temerrüttedir (son değer ${tl(fz.value)}): pozisyon listesinde görünür, ama portföy değeri, `
+  + "getiri, ağırlık, dağılım ve risk hesaplarına katılmaz.";
 
 // ------------------------------------------------------------------ boş durum
 function emptyState(app, why) {
@@ -240,6 +271,7 @@ async function renderCompare(app) {
       Portföy kaydı <b>${dateTR(ds.pfirst)}</b> tarihinde başladı (${ds.pdays} kayıtlı gün); bu tarihten önce portföy için veri yoktur,
       grafikte yalnızca modeller ve kıyaslar görünür.</p>
     ${cutNote(cc) ? `<p class="dim">${cutNote(cc)}</p>` : ""}
+    ${d.ps.frozen?.codes.length ? `<p class="dim">${esc(frozenNote(d.ps.frozen))}</p>` : ""}
     <div class="btn-row"><a class="btn btn-primary" href="#/portfoyrapor">▤ Portföy raporu (PDF)</a></div>
   </section>
   <section class="card">
@@ -279,7 +311,9 @@ async function renderCompare(app) {
     lineChart(app.querySelector("#pfChart"), series, { base: 100, height: 330, format: (v) => num(v, 1) });
     app.querySelector("#pfNote").textContent = `${dateTR(dates[0])} – ${dateTR(end)} · dönem başı = 100`
       + (late ? ` · portföy kaydı ${dateTR(ds.pfirst)} tarihinde başladığı için portföy çizgisi o gün PPF'nin seviyesinden başlar; karşılaştırma için tablodaki "Portföy kaydından bu yana" sütununa bak` : "")
-      + " · model ve kıyaslar günlük, portföy Analiz'in kayıtlı günleri";
+      + " · model ve kıyaslar günlük, portföy Analiz'in kayıtlı günleri"
+      + (PR.cpiEstimated(ds.cpiKnownTo, end) ? ` · ${cpiNote(ds.cpiKnownTo)}` : "")
+      + (d.ps.frozen?.codes.length ? ` · ${frozenNote(d.ps.frozen)}` : "");
     const from = ds.pfirst && ds.pfirst > start ? ds.pfirst : start;
     const pRet = ds.pfirst ? spanRet(ds, ds.portfolio, from, end) : null;
     const rows = [
@@ -294,7 +328,7 @@ async function renderCompare(app) {
         const diff = r.self || c == null || pRet == null ? null : pRet - c;
         return `<tr class="${r.self ? "is-self" : ""}"><td class="left">${r.self ? `<b>${esc(r.name)}</b>` : esc(r.name)}</td>
           <td class="${R.tone(t)}">${r.self && ds.pfirst > start ? "—" : R.pctS(t, 2)}</td>
-          <td class="${R.tone(c)}"><b>${r.key === "tufe" && c == null ? "açıklanmadı" : R.pctS(c, 2)}</b></td>
+          <td class="${R.tone(c)}"><b>${r.key === "tufe" ? tufeCell(ds, c, end) : R.pctS(c, 2)}</b></td>
           <td class="${R.tone(diff)}">${r.self ? "—" : diff == null ? "—" : `${diff >= 0 ? "önde " : "geride "}${num(Math.abs(diff), 2)} puan`}</td></tr>`;
       }).join("")}</tbody>`;
   };
@@ -304,7 +338,7 @@ async function renderCompare(app) {
   const cols = [["Portföyüm", ds.portfolio, true], ...ds.models.map((m) => [m.label, ds.series[m.key]]), ...ds.bench.map((b) => [b.label, ds.series[b.key], false, b.key])];
   app.querySelector("#pfMonths").innerHTML = pm.length ? `<thead><tr><th class="left">Ay</th>${cols.map(([l]) => `<th>${esc(l)}</th>`).join("")}</tr></thead>
     <tbody>${pm.slice().reverse().map((m) => `<tr><td class="left">${R.monthLong(m.month + "-01")}${m.partial ? ` <span class="dim">(${dateTR(m.to)} tarihine kadar)</span>` : ""}</td>
-      ${cols.map(([, v, self, key]) => { const x = tufeOrNull(key, spanRet(ds, v, m.from, m.to)); return `<td class="${R.tone(x)}">${self ? `<b>${R.pctS(x, 2)}</b>` : key === "tufe" && x == null ? "açıklanmadı" : R.pctS(x, 2)}</td>`; }).join("")}</tr>`).join("")}</tbody>`
+      ${cols.map(([, v, self, key]) => { const x = tufeOrNull(key, spanRet(ds, v, m.from, m.to)); return `<td class="${R.tone(x)}">${self ? `<b>${R.pctS(x, 2)}</b>` : key === "tufe" ? tufeCell(ds, x, m.to) : R.pctS(x, 2)}</td>`; }).join("")}</tr>`).join("")}</tbody>`
     : `<tbody><tr><td class="empty">Henüz portföy kaydı yok.</td></tr></tbody>`;
 
   app.querySelector("#pfWin").addEventListener("click", (e) => {
@@ -370,7 +404,7 @@ function reportPages(rep, ds, store, pos, snap) {
   const real = rep.comparisonRows[0]?.realMonth;
   const change = m ? m.endValue - m.startValue : null;
   const generated = new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium" }).format(new Date());
-  const period = `${m ? `${dateTR(m.startDate)} – ${dateTR(m.endDate)}` : rep.label} · ${rep.risk.positionCount || 0} varlık · ilk kayıt ${dateTR(rep.firstDate)}`;
+  const period = `${m ? `${dateTR(m.startDate)} – ${dateTR(m.endDate)}` : rep.label} · ${rep.risk.positionCount || 0} varlık${rep.frozenCodes.length ? ` (+${rep.frozenCodes.length} temerrütte)` : ""} · ilk kayıt ${dateTR(rep.firstDate)}`;
   const total = 3;
   const foot = (n) => `<footer class="rp-footer"><span>Kaynak: Analiz (Midas adet ve fiyatları, günlük değer kaydı), TEFAS, Yahoo Finance ve TCMB. Getiriler zaman ağırlıklıdır; para yatırma/çekme getiri sayılmaz. Model getirileri TEFAS Quant fon ve BES modellerinin portföyle aynı günler arasındaki getirisidir. Yatırım tavsiyesi değildir.</span>
     <span>Oluşturma ${generated} · Sayfa ${n} / ${total}</span></footer>`;
@@ -392,7 +426,7 @@ function reportPages(rep, ds, store, pos, snap) {
       const diff = m.twr - bestModel.month;
       insights.push(`Ayın en iyi modeli ${bestModel.label} ${fmt(bestModel.month)}; portföy ${pts(diff)} ${diff >= 0 ? "önde" : "geride"}.`);
     }
-    if (infl.month != null) insights.push(`Enflasyon (TÜFE) dönemde ${fmt(infl.month)}; reel getiri ${fmt(real)}.`);
+    if (infl.month != null) insights.push(`Enflasyon (TÜFE${rep.inflationEstimated.month ? ", tahmini" : ""}) dönemde ${fmt(infl.month)}; reel getiri ${fmt(real)}.`);
   }
   if (rep.winners[0]) insights.push(`Ayın en çok kazandıranı ${rep.winners[0].code}, en çok kaybettireni ${rep.losers[0]?.code || "—"}.`);
 
@@ -410,6 +444,7 @@ function reportPages(rep, ds, store, pos, snap) {
     { label: "Yatırılan para", value: m.deposits },
     { label: "Çekilen para", value: -m.withdrawals },
     { label: "Temettü", value: m.dividends },
+    ...(Math.abs(m.transfers || 0) > 0.5 ? [{ label: "Temerrütteki fondan aktarım", value: m.transfers }] : []),
     { label: "Piyasa etkisi", value: m.market },
     { label: "Ay sonu değeri", value: m.endValue, total: true },
   ] : [];
@@ -427,9 +462,10 @@ function reportPages(rep, ds, store, pos, snap) {
     ${cover(`${rep.label} Portföy Raporu`, period)}
     ${rep.snapWarn ? `<p class="pa-warn">⚠ ${esc(rep.snapWarn)}</p>` : ""}
     <div class="rp-kpis">
-      ${pa.kpi("Ay sonu değeri", tl(m?.endValue ?? rep.endTotal), change != null ? `${tlS(change)} değişim` : "ay başı kaydı bekleniyor")}
+      ${pa.kpi("Ay sonu değeri", tl(m?.endValue ?? rep.endTotal), change != null ? `${tlS(change)} değişim${rep.frozenCodes.length ? " · temerrüt hariç" : ""}` : "ay başı kaydı bekleniyor")}
       ${pa.kpi("Aylık getiri", pctP(m?.twr), "para hareketlerinden arındırılmış", R.tone(m?.twr))}
-      ${pa.kpi("Reel getiri", pctP(real), rep.inflationPending && real == null ? `${esc(rep.label)} TÜFE'si henüz açıklanmadı` : "TÜFE düşülmüş", R.tone(real))}
+      ${pa.kpi("Reel getiri", pctP(real), rep.inflationPending && real == null ? `${esc(rep.label)} TÜFE'si henüz açıklanmadı`
+        : rep.inflationEstimated.month ? `tahmini TÜFE (${pctP(infl.month)}) düşülmüş` : `TÜFE (${pctP(infl.month)}) düşülmüş`, R.tone(real))}
       ${pa.kpi("Net para girişi", m ? tlS(m.deposits - m.withdrawals) : "—", `temettü ${tl(m?.dividends || 0)}`)}
     </div>
     ${pa.block("Bu ayın getirisi: portföy, TEFAS Quant modelleri ve kıyaslar", "brand",
@@ -443,9 +479,10 @@ function reportPages(rep, ds, store, pos, snap) {
           const incT = rep.comparisonRows.find((r) => r.key === "TUFE")?.inception;
           return tableRow(x.label, "model", x.month, rl(x.month, infl.month), x.ytd, x.inception, rl(x.inception, incT));
         }).join("")}
-        ${cmpRows.slice(1).map((r) => tableRow(r.label, "", r.month, r.realMonth, r.ytd, r.inception, r.realInception)).join("")}
+        ${cmpRows.slice(1).map((r) => tableRow(r.key === "TUFE" && Object.values(rep.inflationEstimated).some(Boolean) ? `${r.label}*` : r.label, "", r.month, r.realMonth, r.ytd, r.inception, r.realInception)).join("")}
       </tbody></table>
-      <p class="pa-note">Yılbaşı ve başlangıç sütunları ${dateTR(rep.firstDate)} tarihli ilk kayıttan itibaren hesaplanır; modeller portföyle aynı günler arasında ölçülür. TÜFE son açıklanan aya kadardır${rep.inflationPending ? `; dönemin TÜFE'si henüz açıklanmadığı için reel sütunlar boş` : ""}.${rep.cutNote ? ` ${esc(rep.cutNote)}` : ""}</p>`)}
+      <p class="pa-note">Yılbaşı ve başlangıç sütunları ${dateTR(rep.firstDate)} tarihli ilk kayıttan itibaren hesaplanır; modeller portföyle aynı günler arasında ölçülür.
+        TÜFE ölçüldüğü aya göredir (${esc(rep.label)} satırı ${esc(rep.label)} enflasyonu).${Object.values(rep.inflationEstimated).some(Boolean) ? ` ${esc(cpiNote(rep.cpiKnownTo))}` : ""}${rep.frozenCodes.length ? ` Portföy değeri ve getiri ${esc(rep.frozenCodes.join(", "))} (temerrüt) hariçtir.` : ""}${rep.cutNote ? ` ${esc(rep.cutNote)}` : ""}</p>`)}
     ${pa.block("Dönem içi seyir (başlangıç = 100)", "brand",
       m && cd.length >= 3 ? R.chart(cd, chartLines, 142, 764, dayFmt)
         : pa.empty(m ? `Grafik için en az 3 kayıtlı gün gerekiyor (şu an ${cd.length}); kayıtlar ${dateTR(rep.firstDate)} tarihinde başladı.` : shortNote))}
@@ -476,7 +513,7 @@ function reportPages(rep, ds, store, pos, snap) {
     ${rep.snapWarn ? `<p class="pa-warn">⚠ ${esc(rep.snapWarn)}</p>` : ""}
     <div class="rp-kpis">
       ${pa.kpi("En büyük pozisyon", esc(risk.largestCode || "—"), risk.largestWeight != null ? `portföydeki payı %${num(risk.largestWeight, 1)}` : "")}
-      ${pa.kpi("İlk 3 varlık", `%${num(risk.top3Weight, 1)}`, `${risk.positionCount} varlık içinde`)}
+      ${pa.kpi("İlk 3 varlık", `%${num(risk.top3Weight, 1)}`, `${risk.positionCount} varlık içinde${rep.frozenCodes.length ? " · temerrüt hariç" : ""}`)}
       ${pa.kpi("En büyük düşüş", pctP(risk.maxDrawdown), "ay içi, zirveden", R.tone(risk.maxDrawdown))}
       ${pa.kpi("Tahmini stopaj", tl(rep.stopajTotal), "satışta fon kârından")}
     </div>
@@ -495,7 +532,7 @@ function reportPages(rep, ds, store, pos, snap) {
       <tbody>${shown.map((r) => {
         const g = fundGrade(store, r.code);
         return `<tr><td><b class="mono">${esc(r.code)}</b> <span class="nm">${esc(r.name || r.label || "")}</span></td>
-          <td class="r">${num(r.units, r.units < 10 ? 4 : 0)}</td><td class="r">${tl(r.value)}</td><td class="r">${r.weight != null ? `%${num(r.weight, 1)}` : "—"}</td>
+          <td class="r">${num(r.units, r.units < 10 ? 4 : 0)}</td><td class="r">${tl(r.value)}</td><td class="r">${r.frozen ? "hariç" : r.weight != null ? `%${num(r.weight, 1)}` : "—"}</td>
           ${showStart ? `<td class="r ${R.tone(r.monthPct)}">${r.frozen ? "sabit" : pctP(r.monthPct, 1)}</td>`
             : `<td class="r ${R.tone(r.totalPLTRY)}">${r.frozen ? "temerrüt" : r.totalPLTRY != null ? tlS(r.totalPLTRY) : "—"}</td>`}
           <td class="r ${R.tone(r.totalPct)}">${r.frozen ? "—" : pctP(r.totalPct, 1)}</td>
@@ -509,7 +546,7 @@ function reportPages(rep, ds, store, pos, snap) {
       : pa.empty("Ay sonu pozisyon kaydı yok."))}
     ${pa.block("Notlar", "brand", `<ul class="pa-list">
       <li>Değerler Analiz hesabına kaydedilen günlük toplamlardan gelir (ilk kayıt ${dateTR(rep.firstDate)}); hafta sonları atlanır.</li>
-      ${rep.frozenCodes.length ? `<li>${esc(rep.frozenCodes.join(", "))} temerrüttedir; fiyatı Midas'taki değerde sabittir, getiri ve K/Z hesaplanmaz.</li>` : ""}
+      ${rep.frozenCodes.length ? `<li>${esc(rep.frozenCodes.join(", "))} temerrüttedir (toplam ${tl(rep.frozenValue)}, fiyatı Midas'taki değerde sabit): listede görünür, ama portföy değeri, getiri, ağırlık, dağılım, katkı ve risk hesaplarına katılmaz.</li>` : ""}
       <li>Not sütunu TEFAS fonlarının TEFAS Quant derecesidir (A+ en iyi). Model satırları Güvenli, Dengeli, Atak fon modelleri ile BES Koruyucu, Dengeli ve Büyüme modelleridir.</li>
       <li>Kıyaslar: BIST 100, S&P 500 (TL), gram altın, dolar (Yahoo Finance); PPF ortalaması TEFAS para piyasası fonlarından; TÜFE TCMB/TÜİK verisinden.</li>
       <li>Stopaj tahminidir: fonun alıştan bu yana kârı üzerinden (Analiz Panel ile aynı), hisse yoğun fonlarda %0, diğer fonlarda %17,5; portföy değerini etkilemez.</li></ul>`)}
@@ -548,7 +585,7 @@ function reportPages(rep, ds, store, pos, snap) {
         <div class="${R.tone(pR - (bestM?.r ?? 0))}"><span>En iyi model: ${esc(bestM?.name || "—")}</span><b>${R.pctS(bestM?.r, 2)}</b><em>Portföye göre ${R.ptsS(pR - (bestM?.r ?? 0))}</em></div>
         <div class="${R.tone(pR - ppf)}"><span>PPF'ye göre</span><b>${R.ptsS(pR - ppf)}</b><em>PPF ${R.pctS(ppf, 2)}</em></div>
         ${tufe == null ? `<div><span>TÜFE'ye göre (reel)</span><b>—</b><em>dönemin TÜFE'si henüz açıklanmadı</em></div>`
-          : `<div class="${R.tone(pR - tufe)}"><span>TÜFE'ye göre (reel)</span><b>${R.ptsS(pR - tufe)}</b><em>TÜFE ${R.pctS(tufe, 2)}</em></div>`}
+          : `<div class="${R.tone(pR - tufe)}"><span>TÜFE'ye göre (reel)</span><b>${R.ptsS(pR - tufe)}</b><em>${PR.cpiEstimated(ds.cpiKnownTo, to) ? "tahmini " : ""}TÜFE ${R.pctS(tufe, 2)}</em></div>`}
       </div>
       ${pa.block(`Birikimli getiri · ${dateTR(from)} = 100`, "brand", days.length >= 3 ? R.chart(days, [
         { name: "Portföyüm", v: reb(ds.portfolio), color: PORT_COLOR, w: 2.8 },
@@ -561,11 +598,11 @@ function reportPages(rep, ds, store, pos, snap) {
         <tbody>${withRet.map((r) => {
           const diff = r.self || r.r == null || pR == null ? null : pR - r.r;
           return `<tr class="${r.bench ? "mr-bench" : "mr-self"}"><td><b>${esc(r.name)}</b></td>
-            ${months.map((x) => { const v = tufeOrNull(r.key, spanRet(ds, r.v, x.from, x.to)); return `<td class="r num ${R.tone(v)}">${r.key === "tufe" && v == null ? "açıklanmadı" : R.pctS(v, 2)}</td>`; }).join("")}
-            <td class="r num ${R.tone(r.r)}"><b>${R.pctS(r.r, 2)}</b></td>
+            ${months.map((x) => { const v = tufeOrNull(r.key, spanRet(ds, r.v, x.from, x.to)); return `<td class="r num ${R.tone(v)}">${r.key === "tufe" ? tufeCell(ds, v, x.to) : R.pctS(v, 2)}</td>`; }).join("")}
+            <td class="r num ${R.tone(r.r)}"><b>${r.key === "tufe" ? tufeCell(ds, r.r, to) : R.pctS(r.r, 2)}</b></td>
             <td class="r num ${R.tone(diff)}">${r.self ? "—" : diff == null ? "—" : `${diff >= 0 ? "✓ önde " : "✗ geride "}${num(Math.abs(diff), 2)} puan`}</td></tr>`;
         }).join("")}</tbody></table>
-        ${months.some((x) => x.partial) ? `<p class="pa-note">* Süren ay, ${dateTR(to)} tarihine kadar.${rep.cutNote ? ` ${esc(rep.cutNote)}` : ""}</p>` : ""}`)}
+        ${months.some((x) => x.partial) || PR.cpiEstimated(ds.cpiKnownTo, to) || rep.frozenCodes.length ? `<p class="pa-note">${months.some((x) => x.partial) ? `Yıldızlı ay sütunu süren aydır, ${dateTR(to)} tarihine kadar. ` : ""}${PR.cpiEstimated(ds.cpiKnownTo, to) ? `${esc(cpiNote(ds.cpiKnownTo))} ` : ""}${rep.frozenCodes.length ? `Portföy getirisi ${esc(rep.frozenCodes.join(", "))} (temerrüt) hariçtir.` : ""}${rep.cutNote ? ` ${esc(rep.cutNote)}` : ""}</p>` : ""}`)}
       ${p3foot}
     </article>`;
   }
@@ -588,8 +625,8 @@ async function renderReport(app, store, route) {
   rep.cutNote = cutNote(cc);
   // Pozisyon fotoğrafı kendi tarihindeki kayıtlı değerden belirgin farklıysa (Midas'ın eski taramasıyla kaydedilmiş,
   // değer kaydı sonradan düzeltilmiş) pozisyon ağırlıkları ve stopaj güncel değildir: uyarılır.
-  const sm = (ps.state.monthlySnapshots || {})[month];
-  const hv = sm?.date ? (ps.state.valueHistory || {})[sm.date] : null;
+  const sm = (ps.raw.monthlySnapshots || {})[month];
+  const hv = sm?.date ? (ps.raw.valueHistory || {})[sm.date] : null;
   if (sm?.total > 0 && hv > 0 && Math.abs(sm.total / hv - 1) > 0.02) {
     rep.snapWarn = `Pozisyon fotoğrafı ${dateTR(sm.date)} tarihli ve toplamı (${tl(sm.total)}) o günün kayıtlı değerinden (${tl(hv)}) %${num(Math.abs(sm.total / hv - 1) * 100, 1)} farklı:
       fotoğraf Midas'ın eski taramasıyla kaydedilmiş. Pozisyon ağırlıkları ve tahmini stopaj güncel değil; Analiz'de Midas'tan yeniden okuyup Panel'i açınca düzelir.`;

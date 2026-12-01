@@ -229,7 +229,7 @@ function summaryPage(models, asOf, total) {
       </table>
     </section>
 
-    ${footer("Model getirileri fon fiyatlarından (yönetim ücreti düşülmüş), vergi öncesi hesaplanır; Güvenli her ay, Dengeli yılda bir, Atak her ay kontrol ve yılda bir tam yenileme; BES modelleri 2 ayda bir yenilenir. Vergi ve valör sonrası sonuçlar model sayfalarında ve Model Portföyler sekmesindedir. S&P 500 temettüsüz fiyat endeksidir, dolar/TL ile TL'ye çevrilir.", asOf, 1, total)}
+    ${footer("Model getirileri fon fiyatlarından (yönetim ücreti düşülmüş), vergi öncesi hesaplanır; Güvenli her ay, Dengeli yılda bir, Atak her ay kontrol ve yılda bir tam yenileme; BES modelleri 2 ayda bir yenilenir. Vergi ve valör sonrası sonuçlar model sayfalarında ve Model Portföyler sekmesindedir. S&P 500 temettüsüz fiyat endeksidir, dolar/TL ile TL'ye çevrilir. TÜFE ölçüldüğü aya göredir (Kasım satırı Kasım enflasyonu); henüz açıklanmamış ay son açıklanan aylık oranla tahmin edilir.", asOf, 1, total)}
   </article>`;
 }
 

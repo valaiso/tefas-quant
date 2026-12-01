@@ -33,6 +33,49 @@ def _entry(key: str, label: str, kind: str, dates: list[str], model: list, bench
     return {"key": key, "label": label, "kind": kind, "dates": dates, "series": series}
 
 
+def measured_month_cpi(s: pd.Series) -> tuple[pd.Series, str | None]:
+    """Açıklandığı güne hizalı TÜFE'yi ölçüldüğü aya taşır (aynı kural: assets/js/portfolio-report.js cpiByMeasuredMonth).
+
+    Kaynak seride Ekim endeksi 3 Kasım'da görünür; raporun Kasım satırı ise Kasım enflasyonunu göstermeli. Ayın son
+    işlem gününde o ayın endeksi, ay içinde önceki ay sonundan bileşik ara değer kullanılır. Henüz açıklanmamış aylar
+    son açıklanan aylık oranla uzatılır (tahmini). Dönen ikinci değer açıklanan son ay (YYYY-AA).
+    """
+    v = s.dropna()
+    v = v[v > 0]
+    by_month: dict[str, float] = {}
+    prev = None
+    for d, x in v.items():
+        if prev is not None and abs(x - prev) > 1e-9:
+            by_month[(d - pd.DateOffset(months=1)).strftime("%Y-%m")] = float(x)
+        prev = x
+    months = sorted(by_month)
+    if len(months) < 2:
+        return s, None
+    known = months[-1]
+    rate = by_month[known] / by_month[months[-2]]
+
+    def month_end(m: str) -> float | None:
+        if m in by_month:
+            return by_month[m]
+        if m > known:
+            k = (int(m[:4]) - int(known[:4])) * 12 + int(m[5:]) - int(known[5:])
+            return by_month[known] * rate ** k
+        return None
+
+    idx = s.index
+    out = []
+    for i, d in enumerate(idx):
+        m, pm = d.strftime("%Y-%m"), (d - pd.DateOffset(months=1)).strftime("%Y-%m")
+        a, b = month_end(pm), month_end(m)
+        if a is None or b is None:
+            out.append(float("nan"))
+        elif i < len(idx) - 1 and idx[i + 1].strftime("%Y-%m") != m:
+            out.append(b)
+        else:
+            out.append(a * (b / a) ** (d.day / d.days_in_month))
+    return pd.Series(out, index=idx), known
+
+
 DAILY_MONTHS = 39  # Model Simülasyonu grafiği en fazla 3 yıl geriye bakar (+3 ay pay)
 
 
@@ -60,6 +103,10 @@ def _daily(entries: list[tuple[str, dict]], bench: pd.DataFrame) -> dict | None:
 
 def build(mdl: dict, bes_model: dict | None, bench: pd.DataFrame) -> dict:
     models, daily = [], []
+    cpi_known = None
+    if "tufe" in bench and bench["tufe"].notna().any():
+        bench = bench.copy()
+        bench["tufe"], cpi_known = measured_month_cpi(bench["tufe"].ffill())
     for key, p in (mdl.get("profiles") or {}).items():
         bt = p.get("backtest") or {}
         if bt.get("available"):
@@ -83,4 +130,4 @@ def build(mdl: dict, bes_model: dict | None, bench: pd.DataFrame) -> dict:
                 models.append(e)
         if bt.get("daily"):
             daily.append((f"bes_{key}", bt["daily"]))
-    return {"asOf": mdl.get("asOf"), "models": models, "daily": _daily(daily, bench)}
+    return {"asOf": mdl.get("asOf"), "cpiKnownTo": cpi_known, "models": models, "daily": _daily(daily, bench)}

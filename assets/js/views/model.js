@@ -1,6 +1,7 @@
 import { esc, num, pct, dateTR, codeChip, gradeBadge } from "../util.js";
 import { lineChart } from "../chart.js";
 import { startIndex, windowed, windowStats, statRow } from "./simulation.js";
+import { portfolioSeries } from "./personal.js";
 
 const COLORS = {
   modelNet: "var(--brand-3)", model: "var(--brand-3)", ppfNet: "var(--c6)", ppf: "var(--c6)",
@@ -185,6 +186,9 @@ export async function render(app, _route, store) {
     </dl>
   </section>`;
 
+  let pfData = null, redraw = null;
+  portfolioSeries().then((pf) => { pfData = pf; if (pf) redraw?.(); }).catch(() => {});
+
   const drawProfile = () => {
     const key = state.profile;
     const p = m.profiles[key];
@@ -326,8 +330,21 @@ export async function render(app, _route, store) {
         const ob = m.profiles[k].backtest, at = new Map(ob.dates.map((x, i) => [x, ob.series.modelNet[i]]));
         return [`${OTHER_PREFIX}${k}`, bt.dates.map((x) => at.get(x) ?? null)];
       }));
-      const nameOf2 = (k) => (k.startsWith(OTHER_PREFIX) ? `${m.profiles[k.slice(OTHER_PREFIX.length)].label} model (vergi ve valör sonrası)` : seriesName(k, p));
-      const colorOf = (k) => (k.startsWith(OTHER_PREFIX) ? PROFILE_COLORS[k.slice(OTHER_PREFIX.length)] : k === "modelNet" ? PROFILE_COLORS[key] || COLORS[k] : COLORS[k]);
+      const nameOf2 = (k) => (k === "portfolio" ? "Gerçek portföyüm" : k.startsWith(OTHER_PREFIX) ? `${m.profiles[k.slice(OTHER_PREFIX.length)].label} model (vergi ve valör sonrası)` : seriesName(k, p));
+      const colorOf = (k) => (k === "portfolio" ? "var(--text)" : k.startsWith(OTHER_PREFIX) ? PROFILE_COLORS[k.slice(OTHER_PREFIX.length)] : k === "modelNet" ? PROFILE_COLORS[key] || COLORS[k] : COLORS[k]);
+      // Gerçek portföy: kayıt kısa olduğu için ilk kayıttan önceki son noktada bu profilin seviyesinden başlar; pencere
+      // kayıttan sonra başlıyorsa diğer çizgiler gibi 100'den. Aylık noktalarda portföyün o güne kadarki son kaydı kullanılır.
+      const pfLine = (d, Wm) => {
+        if (!pfData) return null;
+        const pd = pfData.dates, pv = pfData.values;
+        const at = (iso) => { let v = null; for (let i = 0; i < pd.length && pd[i] <= iso; i++) v = pv[i]; return v; };
+        if (d[0] >= pd[0]) { const b = at(d[0]); return b ? d.map((x) => (at(x) / b) * 100) : null; }
+        let a = -1;
+        for (let j = 0; j < d.length; j++) if (d[j] <= pd[0]) a = j;
+        const level = Wm?.[a];
+        if (a < 0 || level == null || a === d.length - 1) return null;
+        return d.map((x, j) => (j < a ? null : j === a ? level : level * (at(x) / pv[0])));
+      };
       const base = SERIES_ORDER.filter((k) => bt.series[k]).concat(Object.keys(bt.series).filter((k) => !SERIES_ORDER.includes(k)));
       const keys = [base[0], ...Object.keys(otherSeries), ...base.slice(1)];
       const seriesOf = (k) => otherSeries[k] || bt.series[k];
@@ -339,9 +356,13 @@ export async function render(app, _route, store) {
         const i0 = startIndex(bt.dates, periodMonths());
         const d = bt.dates.slice(i0);
         const W = Object.fromEntries(keys.map((k) => [k, windowed(seriesOf(k), i0)]));
-        lineChart(chartEl, keys.map((k) => ({ name: nameOf2(k), d, v: W[k], color: colorOf(k), dashed: DASHED.has(k) })),
+        const pfv = pfLine(d, W.modelNet);
+        const lineKeys = pfv ? [keys[0], "portfolio", ...keys.slice(1)] : keys;
+        if (pfv) W.portfolio = pfv;
+        lineChart(chartEl, lineKeys.map((k) => ({ name: nameOf2(k), d, v: W[k], color: colorOf(k), dashed: DASHED.has(k) })),
           { base: 100, height: 300, format: (v) => num(v, 0) });
-        app.querySelector("#mdlRange").textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · dönem başı = 100 · aylık noktalar · açıklamadaki adlara basarak çizgileri aç / kapat`;
+        app.querySelector("#mdlRange").textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · dönem başı = 100 · aylık noktalar · açıklamadaki adlara basarak çizgileri aç / kapat`
+          + (pfv ? ` · gerçek portföy kaydı ${dateTR(pfData.dates[0])} tarihinde başladı; çizgi o gün ${p.label} modelinin seviyesinden başlar ve yalnızca bu tarayıcıda (Analiz hesabın) görünür. Günlük karşılaştırma: Model Simülasyonu` : "");
         // Getiri ayrımı (stopaj öncesi): fon seçimi = model / aynı kategorilerin ortancası, varlık dağılımı = ortanca / PPF
         const tM = total(W.model || []), tP = W.peer ? total(W.peer) : null, tF = W.ppf ? total(W.ppf) : null, tN = W.modelNet ? total(W.modelNet) : null;
         const rel = (a, b) => (a == null || b == null ? null : ((1 + a) / (1 + b) - 1) * 100);
@@ -359,8 +380,10 @@ export async function render(app, _route, store) {
         app.querySelector("#mdlStats").innerHTML = `
           <thead><tr><th class="left">Sepet / varlık</th><th>Toplam</th><th>Yıllık</th><th>Maks. düşüş</th><th>Oynaklık</th>
             <th>En kötü / en iyi ay</th><th>Pozitif ay</th><th>PPF'yi geçen ay</th></tr></thead>
-          <tbody>${keys.map((k, i) => statRow(nameOf2(k), windowStats(d, W[k], k === "ppf" || k === "ppfNet" || k === "modelNet" || k.startsWith(OTHER_PREFIX) ? null : ppfW), i === 0 ? "is-self" : "")).join("")}</tbody>`;
+          <tbody>${lineKeys.map((k, i) => statRow(k === "portfolio" ? `Gerçek portföyüm (kayıt ${dateTR(pfData.dates[0])})` : nameOf2(k),
+            windowStats(d, W[k], k === "ppf" || k === "ppfNet" || k === "modelNet" || k === "portfolio" || k.startsWith(OTHER_PREFIX) ? null : ppfW), i === 0 ? "is-self" : "")).join("")}</tbody>`;
       };
+      redraw = draw;
       app.querySelector("#mdlPeriod").addEventListener("click", (e) => {
         const b = e.target.closest("button");
         if (!b) return;

@@ -103,6 +103,17 @@ function portfolioIndex(state) {
   return { dates, values };
 }
 
+/**
+ * Model Portföyler grafiği için gerçek portföy endeksi (para giriş/çıkışından arındırılmış, ilk kayıt = 100).
+ * Yalnızca bu tarayıcıda Analiz hesabı ya da kaydı varsa döner; yoksa null.
+ */
+export async function portfolioSeries() {
+  const ps = await portfolioState();
+  if (!ps?.state) return null;
+  const pf = portfolioIndex(ps.state);
+  return pf.dates.length >= 2 ? pf : null;
+}
+
 /** Kaynak tarih/değerlerini hedef takvime ileri doldurur; kaynağın ilk gününden önce (ve until'den sonra) boş. */
 function ffill(srcDates, srcVals, dates, until = null) {
   const out = new Array(dates.length).fill(null);

@@ -87,6 +87,36 @@
   </div>
 </div>
 
-<script type="module" src="assets/js/app.js"></script>
+<script>
+  /* Açılış güvencesi. Tarayıcı (özellikle iPhone Safari) önbellekteki eski sayfayı açarsa, sayfanın gösterdiği
+     sürümlü JS klasörü yeni yayında silinmiş olur ve ekran "yükleniyor"da kalır. O durumda sayfa bir kez
+     önbelleksiz yeniden açılır; yine başlamazsa hata ve "Yeniden yükle" düğmesi gösterilir. */
+  (function () {
+    var KEY = "tq-boot-retry", errors = [];
+    function fresh() {
+      var q = "r=" + Date.now().toString(36);
+      location.replace(location.pathname + "?" + q + location.hash);
+    }
+    function retryOnce() {
+      var done = false;
+      try { done = sessionStorage.getItem(KEY) === "1"; sessionStorage.setItem(KEY, "1"); } catch (e) { done = true; }
+      if (!done) { fresh(); return true; }
+      return false;
+    }
+    function fail() {
+      if (window.__tqStarted) return;
+      var el = document.querySelector("#app .loading");
+      if (!el) return;
+      el.innerHTML = "<h3>Sayfa açılamadı</h3><p>Tarayıcı sitenin eski bir kopyasını açmış olabilir.</p>"
+        + (errors.length ? "<p class=\"muted\"><small>" + errors.join(" · ").replace(/[<>&]/g, "") + "</small></p>" : "")
+        + "<p><button type=\"button\" class=\"btn\" id=\"bootReload\">Yeniden yükle</button></p>";
+      document.getElementById("bootReload").onclick = fresh;
+    }
+    window.__tqBootError = function () { errors.push("uygulama dosyası yüklenemedi"); if (!retryOnce()) fail(); };
+    window.addEventListener("error", function (e) { if (e && e.message) errors.push(e.message); });
+    setTimeout(function () { if (!window.__tqStarted && !retryOnce()) fail(); }, 20000);
+  })();
+</script>
+<script type="module" src="assets/js/app.js" onerror="__tqBootError()"></script>
 </body>
 </html>

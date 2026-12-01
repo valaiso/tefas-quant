@@ -14,6 +14,10 @@ import * as personal from "./views/personal.js";
 import * as model from "./views/model.js";
 import * as bes from "./views/bes.js";
 
+// index.html'deki açılış güvencesine uygulamanın başladığını bildirir
+window.__tqStarted = true;
+try { sessionStorage.removeItem("tq-boot-retry"); } catch { /* özel pencere */ }
+
 const VIEWS = {
   genel: { mod: overview, title: "Genel Bakış", eyebrow: "PİYASA ÖZETİ" },
   siralama: { mod: ranking, title: "Fon Sıralaması", eyebrow: "KATEGORİ İÇİ DERECELENDİRME" },

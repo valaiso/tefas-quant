@@ -127,11 +127,15 @@ BENCH_LABELS = {"usd": "Dolar/TL", "gold": "Gram altın", "tufe": "TÜFE", "ppf"
 def write_benchmarks(bench: pd.DataFrame, out_dir: Path = ROOT / "dist") -> None:
     """Haftalık kıyas serileri (fon grafiği için): {"d": [...], "s": {anahtar: {label, v}}}."""
     weekly = bench[~bench.index.to_period("W-FRI").duplicated(keep="last")]
-    out = {"d": [d.strftime("%Y-%m-%d") for d in weekly.index], "s": {}}
+    from .benchmarks import CPI_VIEW, view_col
+    out = {"d": [d.strftime("%Y-%m-%d") for d in weekly.index], "s": {}, "cpiKnownTo": bench.attrs.get("cpiKnownTo")}
     for col in weekly.columns:
-        if weekly[col].notna().any():
+        if col == CPI_VIEW:
+            continue
+        src = view_col(weekly, col)  # TÜFE: ölçüldüğü aya göre gösterim serisi
+        if weekly[src].notna().any():
             out["s"][col] = {"label": BENCH_LABELS.get(col, col),
-                             "v": [None if pd.isna(x) else round(float(x), 4) for x in weekly[col]]}
+                             "v": [None if pd.isna(x) else round(float(x), 4) for x in weekly[src]]}
     _write(out_dir / "data" / "benchmarks.json", out)
 
 

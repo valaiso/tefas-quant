@@ -221,10 +221,10 @@ const fundGrade = (store, code) => store.byCode.get(code)?.g;
 /** TÜFE aylık açıklanır: dönem boyunca endeks hiç değişmediyse o ay henüz açıklanmamıştır (0 değil, boş). */
 const tufeOrNull = (key, v) => (key === "tufe" && v != null && Math.abs(v) < 1e-9 ? null : v);
 /** TÜFE hücresi: dönem açıklanmamış aya uzanıyorsa tahminidir, yıldızla işaretlenir. */
-const tufeCell = (ds, v, to) => (v == null ? "açıklanmadı" : `${R.pctS(v, 2)}${PR.cpiEstimated(ds?.cpiKnownTo, to) ? "*" : ""}`);
+const tufeCell = (ds, v, to) => (v == null ? "—" : `${R.pctS(v, 2)}${PR.cpiEstimated(ds?.cpiKnownTo, to) ? "*" : ""}`);
 /** Tahmini TÜFE notu (yalnızca tahmin varsa). */
 const cpiNote = (knownTo) => (knownTo
-  ? `TÜFE* tahminidir: ${PR.monthLabel(PR.nextMonth(knownTo))} enflasyonu henüz açıklanmadı; son açıklanan ${PR.monthLabel(knownTo)} aylık oranıyla uzatıldı.` : "");
+  ? `TÜFE* tahmini: ${PR.monthLabel(PR.nextMonth(knownTo))} için son açıklanan ${PR.monthLabel(knownTo)} aylık oranı kullanıldı; gerçek rakam ayın 3'ünde gelir ve yerine geçer.` : "");
 
 /** Temerrütteki fonlar: portföyde görünür, hesaplara girmez. */
 const frozenNote = (fz) => `${fz.codes.join(", ")} temerrüttedir (son değer ${tl(fz.value)}): pozisyon listesinde görünür, ama portföy değeri, `
@@ -464,7 +464,7 @@ function reportPages(rep, ds, store, pos, snap) {
     <div class="rp-kpis">
       ${pa.kpi("Ay sonu değeri", tl(m?.endValue ?? rep.endTotal), change != null ? `${tlS(change)} değişim${rep.frozenCodes.length ? " · temerrüt hariç" : ""}` : "ay başı kaydı bekleniyor")}
       ${pa.kpi("Aylık getiri", pctP(m?.twr), "para hareketlerinden arındırılmış", R.tone(m?.twr))}
-      ${pa.kpi("Reel getiri", pctP(real), rep.inflationPending && real == null ? `${esc(rep.label)} TÜFE'si henüz açıklanmadı`
+      ${pa.kpi("Reel getiri", pctP(real), rep.inflationPending && real == null ? "TÜFE verisi yok"
         : rep.inflationEstimated.month ? `tahmini TÜFE (${pctP(infl.month)}) düşülmüş` : `TÜFE (${pctP(infl.month)}) düşülmüş`, R.tone(real))}
       ${pa.kpi("Net para girişi", m ? tlS(m.deposits - m.withdrawals) : "—", `temettü ${tl(m?.dividends || 0)}`)}
     </div>
@@ -584,7 +584,7 @@ function reportPages(rep, ds, store, pos, snap) {
         <div class="${R.tone(pR)}"><span>Portföy · kayıttan bu yana</span><b>${R.pctS(pR, 2)}</b><em>${ds.pdays} kayıtlı gün</em></div>
         <div class="${R.tone(pR - (bestM?.r ?? 0))}"><span>En iyi model: ${esc(bestM?.name || "—")}</span><b>${R.pctS(bestM?.r, 2)}</b><em>Portföye göre ${R.ptsS(pR - (bestM?.r ?? 0))}</em></div>
         <div class="${R.tone(pR - ppf)}"><span>PPF'ye göre</span><b>${R.ptsS(pR - ppf)}</b><em>PPF ${R.pctS(ppf, 2)}</em></div>
-        ${tufe == null ? `<div><span>TÜFE'ye göre (reel)</span><b>—</b><em>dönemin TÜFE'si henüz açıklanmadı</em></div>`
+        ${tufe == null ? `<div><span>TÜFE'ye göre (reel)</span><b>—</b><em>TÜFE verisi yok</em></div>`
           : `<div class="${R.tone(pR - tufe)}"><span>TÜFE'ye göre (reel)</span><b>${R.ptsS(pR - tufe)}</b><em>${PR.cpiEstimated(ds.cpiKnownTo, to) ? "tahmini " : ""}TÜFE ${R.pctS(tufe, 2)}</em></div>`}
       </div>
       ${pa.block(`Birikimli getiri · ${dateTR(from)} = 100`, "brand", days.length >= 3 ? R.chart(days, [

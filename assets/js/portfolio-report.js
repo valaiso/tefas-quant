@@ -95,6 +95,9 @@ export function cpiByMeasuredMonth(dates, values) {
     const dim = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
     return a * (b / a) ** (Number(d.slice(8, 10)) / dim);
   });
+  // Serinin başı (ilk açıklama ayından önce ölçülen değer yok): açıklama gününe hizalı değer ilk ölçülen değere bağlanır
+  const first = out.findIndex((v) => v != null);
+  if (first > 0 && values[first] > 0) for (let i = 0; i < first; i++) out[i] = values[i] > 0 ? values[i] * (out[first] / values[first]) : null;
   return { values: out, knownTo };
 }
 const shiftMonth = (month, n) => {

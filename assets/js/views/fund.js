@@ -141,7 +141,7 @@ export async function render(app, route, store, opts = {}) {
       <div class="chart" id="priceChart"><div class="loading"><div class="spinner"></div></div></div>
       <div class="period-compare" id="periodCompare"></div>
       <p class="chart-note dim">Haftalık kapanış, dönem başı = 100. Kesik gri çizgi: ${esc(f.k)} kategorisinin eşit ağırlıklı ortalaması.
-        TÜFE: aylık enflasyon (TCMB EVDS), Dolar/TL: kur.</p>
+        TÜFE: aylık enflasyon (TCMB EVDS), ölçüldüğü aya göre; henüz açıklanmamış ay son açıklanan aylık oranla. Dolar/TL: kur.</p>
     </section>
   </div>
 

@@ -46,6 +46,7 @@ import pandas as pd
 
 from . import scoring
 from .simulation import _stats
+from .benchmarks import view_col
 
 MIN_FUNDS, MAX_FUNDS = 3, 10
 MIN_HISTORY = 756          # 3 yıl işlem günü (1Y/2Y/3Y getirisi ölçülebilsin)
@@ -897,7 +898,7 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
             for b in ("ppf", "gold", "tufe", "usd"):
                 if b not in bench or bench[b].isna().all():
                     continue
-                s = bench[b].reindex(points).ffill()
+                s = bench[view_col(bench, b)].reindex(points).ffill()  # TÜFE: ölçüldüğü aya göre (gösterim)
                 s = s / s.iloc[0] * 100
                 series[b] = [None if pd.isna(x) else round(float(x), 3) for x in s.values]
                 stats[b] = _stats(s, s.pct_change().dropna(), ppf_p if b != "ppf" else None)

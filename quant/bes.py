@@ -22,6 +22,7 @@ import pandas as pd
 from . import backtest, config, model, scoring
 from .categorize import categorize
 from .simulation import _stats
+from .benchmarks import view_col
 
 # Ünvandaki şirket adı -> (kısa ad, satış kanalı bankası; None = acente/aracı)
 COMPANIES = [
@@ -608,7 +609,7 @@ def model_run(res: dict, bench: pd.DataFrame) -> dict:
             for b in ("gold", "usd", "tufe", "ppf"):
                 if b not in bench or bench[b].isna().all():
                     continue
-                s = bench[b].reindex(points).ffill()
+                s = bench[view_col(bench, b)].reindex(points).ffill()  # TÜFE: ölçüldüğü aya göre (gösterim)
                 s = s / s.iloc[0] * 100
                 series[b] = [None if pd.isna(x) else round(float(x), 3) for x in s.values]
                 stats[b] = _stats(s, s.pct_change().dropna(), None)

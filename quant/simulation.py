@@ -16,6 +16,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .benchmarks import view_col
+
 TRADING_DAYS = 252
 
 
@@ -81,7 +83,7 @@ def run(price: pd.DataFrame, baskets: list[dict], bench: pd.DataFrame,
     def bench_level(col: str) -> pd.Series | None:
         if col not in bench or bench[col].isna().all():
             return None
-        s = bench[col].reindex(points)
+        s = bench[view_col(bench, col)].reindex(points)  # TÜFE: ölçüldüğü aya göre (gösterim)
         return s / s.iloc[0] * 100
 
     series, stats = {}, {}

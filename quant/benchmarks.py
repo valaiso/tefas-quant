@@ -234,6 +234,68 @@ def _tufe_from_analiz() -> dict[str, float]:
     return out
 
 
+def cpi_view(s: pd.Series) -> tuple[pd.Series, str | None]:
+    """Açıklandığı güne hizalı TÜFE'yi ölçüldüğü aya taşır (aynı kural: assets/js/portfolio-report.js cpiByMeasuredMonth).
+
+    Yalnızca gösterim için (grafikler, tablolar, raporlar). Model ve BES seçimleri açıklama gününe hizalı seriyi kullanır:
+    geçmiş testte bir ayın TÜFE'si açıklanmadan bilinmez.
+
+    Kaynak seride Ekim endeksi 3 Kasım'da görünür; raporun Kasım satırı ise Kasım enflasyonunu göstermeli. Ayın son
+    işlem gününde o ayın endeksi, ay içinde önceki ay sonundan bileşik ara değer kullanılır. Henüz açıklanmamış aylar
+    son açıklanan aylık oranla uzatılır (tahmini). Dönen ikinci değer açıklanan son ay (YYYY-AA).
+    """
+    v = s.dropna()
+    v = v[v > 0]
+    by_month: dict[str, float] = {}
+    prev = None
+    for d, x in v.items():
+        if prev is not None and abs(x - prev) > 1e-9:
+            by_month[(d - pd.DateOffset(months=1)).strftime("%Y-%m")] = float(x)
+        prev = x
+    months = sorted(by_month)
+    if len(months) < 2:
+        return s, None
+    known = months[-1]
+    rate = by_month[known] / by_month[months[-2]]
+
+    def month_end(m: str) -> float | None:
+        if m in by_month:
+            return by_month[m]
+        if m > known:
+            k = (int(m[:4]) - int(known[:4])) * 12 + int(m[5:]) - int(known[5:])
+            return by_month[known] * rate ** k
+        return None
+
+    idx = s.index
+    out = []
+    for i, d in enumerate(idx):
+        m, pm = d.strftime("%Y-%m"), (d - pd.DateOffset(months=1)).strftime("%Y-%m")
+        a, b = month_end(pm), month_end(m)
+        if a is None or b is None:
+            out.append(float("nan"))
+        elif i < len(idx) - 1 and idx[i + 1].strftime("%Y-%m") != m:
+            out.append(b)
+        else:
+            out.append(a * (b / a) ** (d.day / d.days_in_month))
+    # Serinin başı: ölçülen ayın bir önceki ayı bilinmiyorsa (ilk açıklama ayı) açıklama gününe hizalı değer,
+    # ilk ölçülen değere bağlanarak kullanılır; çizgi boş başlamaz.
+    res = pd.Series(out, index=idx)
+    first = res.first_valid_index()
+    raw = s.reindex(idx).ffill()
+    if first is not None and pd.notna(raw.get(first)) and raw[first] > 0:
+        head = res.index < first
+        res[head] = raw[head] * (res[first] / raw[first])
+    return res, known
+
+
+CPI_VIEW = "tufe_view"
+
+
+def view_col(bench: pd.DataFrame, key: str) -> str:
+    """Gösterimde kullanılacak sütun: TÜFE için ölçüldüğü aya göre seri (varsa), diğerleri aynı."""
+    return CPI_VIEW if key == "tufe" and CPI_VIEW in bench and bench[CPI_VIEW].notna().any() else key
+
+
 def ppf_index(price: pd.DataFrame, category: pd.Series) -> pd.Series:
     """Para piyasası fonlarının eşit ağırlıklı günlük getiri endeksi (ilk gün = 100)."""
     codes = [c for c in category[category == "Para Piyasası"].index if c in price.columns]
@@ -280,4 +342,10 @@ def collect(price: pd.DataFrame, category: pd.Series) -> pd.DataFrame:
             table[key] = [aligned.get(d) for d in days]
             print(f"  {key}: {len(series)} ham nokta", flush=True)
     table["ppf"] = ppf_index(price, category).values
-    return table.astype(float)
+    table = table.astype(float)
+    # Gösterim için TÜFE: ölçüldüğü aya göre, açıklanmamış ay son açıklanan aylık oranla (seçimler "tufe"yi kullanır)
+    if "tufe" in table and table["tufe"].notna().any():
+        table[CPI_VIEW], known = cpi_view(table["tufe"].ffill())
+        table.attrs["cpiKnownTo"] = known
+        print(f"  TÜFE gösterimi: ölçüldüğü aya göre, açıklanan son ay {known}", flush=True)
+    return table

@@ -37,7 +37,7 @@ const BEAT = {
 };
 const GLOSSARY = [
   ["PPF ortalaması", "Tüm para piyasası fonlarının eşit ağırlıklı günlük getiri endeksi. Faize yakın, en düşük riskli kıyas olarak kullanılır."],
-  ["TÜFE", "Tüketici fiyat endeksi (enflasyon). TÜFE'yi geçen getiri reel olarak pozitiftir; veri TCMB EVDS'ten gelir."],
+  ["TÜFE", "Tüketici fiyat endeksi (enflasyon). TÜFE'yi geçen getiri reel olarak pozitiftir; veri TCMB EVDS'ten gelir. Grafikte her ayın enflasyonu o aya yayılır; henüz açıklanmamış ay son açıklanan aylık oranla tahmin edilir."],
   ["Stopaj / vergi sonrası (net) getiri", "Fon kazancından kesilen vergi; hisse yoğun fonlarda %0, çoğu fonda %17,5. Net getiri, kazancın stopaj düşüldükten sonraki yıllık karşılığıdır."],
   ["Yıllık bileşik getiri (1Y / 2Y / 3Y)", "Dönem boyunca elde edilen toplam getirinin yıllığa çevrilmiş hâli; 2Y ve 3Y'de her yıl aynı oranda kazanılmış gibi gösterir."],
   ["Oynaklık", "Günlük getirilerin standart sapmasının yıllığa çevrilmiş hâli (son 1 yıl). Ne kadar yüksekse fiyat o kadar dalgalıdır; profilleri bu ayırır."],

@@ -16,8 +16,12 @@ const ptsS = (v) => (v == null || !isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 
 const tone = (v) => (v == null || !isFinite(v) || v === 0 ? "" : v > 0 ? "up" : "down");
 
 let cache = null;
+// TÜFE açıklanan son ay (YYYY-AA); sonraki aylar son açıklanan aylık oranla tahmindir ve yıldızla gösterilir
+let CPI_KNOWN = null;
+const cpiEst = (monthKey) => Boolean(CPI_KNOWN && monthKey > CPI_KNOWN);
+const CPI_NOTE = "TÜFE*: tahmini, son açıklanan aylık enflasyon oranıyla hesaplandı; gerçek rakam ertesi ayın 3'ünde gelir ve yerine geçer.";
 const load = () => (cache ||= fetch(`data/model_report.json?v=${Date.now().toString(36).slice(0, -3)}`)
-  .then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  .then((r) => (r.ok ? r.json() : null)).then((d) => { CPI_KNOWN = d?.cpiKnownTo || null; return d; }).catch(() => null));
 
 /** Seviye serisinden aylık satırlar: her nokta bir ayın ilk işlem günü; son nokta ay içindeyse kısmi ay. */
 function months(m) {
@@ -162,7 +166,7 @@ function summaryPage(models, asOf, total) {
   };
   const heatRows = [
     ...models.map((m) => ({ name: m.label, v: byMonth(m, "model"), self: true })),
-    ...BENCH.filter(([k]) => ref.series[k]).map(([k, label]) => ({ name: label, v: byMonth(ref, k) })),
+    ...BENCH.filter(([k]) => ref.series[k]).map(([k, label]) => ({ name: k === "tufe" && monthKeys.some(cpiEst) ? `${label}*` : label, v: byMonth(ref, k) })),
   ];
 
   // Birikimli grafik: son 12 ay; BES modelleri aynı ay noktalarına hizalanır (son, süren ay noktası ayrı tutulur)
@@ -305,6 +309,7 @@ function modelPage(m, asOf, pageNo, total) {
 
     <section class="rp-block">
       <h3><span class="rp-dot brand"></span>Aylık getiriler (%) · model ve kıyaslar · ${monthLong(TABLE_FROM + "-01")} başından bugüne</h3>
+      ${rows.some((r) => cpiEst(r.start.slice(0, 7))) ? `<p class="mr-net-note">${CPI_NOTE}</p>` : ""}
       <table class="rp-table mr-month ${rows.length > 28 ? "mr-dense" : ""}">
         <thead><tr><th>Ay</th><th class="r">${esc(m.label)}</th>${bench.map(([, l]) => `<th class="r">${esc(l)}</th>`).join("")}<th class="r">PPF'ye fark</th><th>Ayın en iyisi</th></tr></thead>
         <tbody>${rows.slice().reverse().map((r) => {
@@ -314,7 +319,7 @@ function modelPage(m, asOf, pageNo, total) {
           return `<tr class="${r.partial ? "mr-partial" : ""}">
             <td>${monthLong(r.start)}${r.partial ? ` <span class="mr-tag" title="${dateTR(r.end)} tarihine kadar">KISMİ</span>` : ""}</td>
             <td class="r num mr-model ${tone(r.r.model)}"><b>${pctS(r.r.model)}</b></td>
-            ${bench.map(([k]) => `<td class="r num ${tone(r.r[k])}">${pctS(r.r[k])}</td>`).join("")}
+            ${bench.map(([k]) => `<td class="r num ${tone(r.r[k])}">${pctS(r.r[k])}${k === "tufe" && r.r[k] != null && cpiEst(r.start.slice(0, 7)) ? "*" : ""}</td>`).join("")}
             <td class="r num ${tone(dPpf)}">${ptsS(dPpf)}</td>
             <td class="${top?.[0] === "model" ? "mr-win" : "dim"}">${top ? esc(top[0] === "model" ? "★ Model" : top[1]) : "—"}</td></tr>`;
         }).join("")}</tbody>

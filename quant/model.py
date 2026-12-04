@@ -7,8 +7,8 @@ dayanmayan az sayıda fondan kompakt bir sepet kurmak.
 Dönem
 -----
 Sepetler her ay (ayın son işlem günü) kurulur, ertesi işlem günü (T+1) alınır
-ve bir ay tutulur. Yeni dönemde iyi kalan fonlar sepette kalır
-(mevcut fona küçük süreklilik avantajı verilir); ağırlıklar yeniden hesaplanır.
+ve bir ay tutulur. Sepetten çıkan fon profile hâlâ uygunsa ve yenisinin beklenen
+avantajı satışın vergisini karşılamıyorsa tutulur (vergi duyarlı geçiş).
 
 Adımlar (her profil için)
 -------------------------
@@ -24,9 +24,10 @@ Adımlar (her profil için)
    vergi (stopaj) sonrası getiri profilin kıyas şartını sağlamalı.
 4. Puan (havuz içinde yüzdelik): vergi sonrası getiri (1Y/2Y/3Y), istikrar
    (12 aylık dönemlerde PPF'yi geçme oranı), Sharpe, düşüş, TEFAS Quant skoru,
-   yatırımcı sayısı ve yönetim ücreti; köklü kurucuya (devlet / büyük özel banka) +2,
-   önceki sepette olan fona +10 süreklilik puanı (iyi kalan fon sepette kalır;
-   her satışta stopaj ödendiği için sık fon değişimi vergi ertelemesini kaybettirir).
+   yatırımcı sayısı ve yönetim ücreti; köklü kurucuya (devlet / büyük özel banka) +2.
+   Vergi duyarlı geçiş (_tax_aware): çıkan fonun satış stopajı (alış tarihindeki oran),
+   yeni payın daha yüksek oranı ve valör kaybı, yeni fonun beklenen avantajından büyükse
+   fon değiştirilmez.
 5. Seçim: puan sırasıyla; kategori başına sınır, aynı portföy şirketinden tek
    fon, seçilmiş fonla haftalık korelasyonu > 0,85 olan fon alınmaz; en az 3,
    en fazla 10 fon (tavan).
@@ -44,7 +45,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import scoring
+from . import scoring, tax
 from .simulation import _stats
 from .benchmarks import view_col
 
@@ -61,8 +62,19 @@ MIN_W, MAX_W, STEP = 0.05, 0.35, 0.05
 SPIKE_SHARE, SPIKE_Z, SPIKE_DAY = 0.40, 2.5, 0.15
 PERIOD_MONTHS = 1
 BANK_BONUS = 2.0
-STAY_BONUS = 10.0   # testte 3'e göre aylık fon değişimi azaldı, getiri aynı ya da daha iyi
-PPF_STOPAJ = 0.175
+# Süreklilik puanı (önceki sepetteki fona +puan) kaldırıldı; yerini vergi duyarlı geçiş (TAX_AWARE) aldı.
+# Test (vergi ve valör sonrası, Kas 2023 – Kas 2026): +10 puan G %237,6 D %215,4 A %178,3; puansız ve kuralsız
+# G %218,0; puansız + vergi kuralı G %238,7 D %217,2 A %188,2 (TAX_PERSIST 0,3-0,7 / TAX_HORIZON 0,5-2 aralığında
+# G %238,7-240,1, D %212,0-217,2, A %188,1-188,2).
+STAY_BONUS = 0.0
+PPF_STOPAJ = tax.CURRENT_GENERAL   # bugün alınan PPF payının stopajı; geçmiş alışlarda tax.general_rate(tarih)
+# Vergi duyarlı geçiş: sepetten çıkan ama profile hâlâ uygun fonun satışı, beklenen getiri farkı vergi maliyetini
+# karşılamıyorsa yapılmaz. Beklenen fark = TAX_PERSIST x (yeni fonun 1Y getirisi - eski fonun) x TAX_HORIZON yıl.
+# Maliyet = satışta ödenecek stopaj (eski payın alış tarihindeki oranla) + yeni payın daha yüksek oranının
+# TAX_HORIZON boyunca kazanca etkisi + valör günlerinde boşta kalan para.
+TAX_AWARE = True
+TAX_PERSIST = 0.5   # kategori içi getiri farkının ileriye taşınan payı (geçmiş testte ~yarısı)
+TAX_HORIZON = 1.0   # yıl
 PPF_TOLERANCE = 0.02     # Güvenli: vergi sonrası yıllık getiri PPF'nin en fazla 2 puan altında
 RET_WINDOWS = {"1y": (252, 0.3), "2y": (504, 0.4), "3y": (756, 0.3)}
 CASH_CATEGORY = "Para Piyasası"
@@ -123,9 +135,12 @@ def _valor(code, funds: pd.DataFrame) -> int:
 def _realistic(hist: list[dict], dates: pd.DatetimeIndex, px: pd.DataFrame, ppf: pd.Series, funds: pd.DataFrame) -> dict:
     """Sepet geçmişini gerçek bir yatırımcı gibi uygular: fon satışında kazanç üzerinden stopaj ödenir, satılan
     fonun parası valör günü kadar boşta bekler, fiyatı duran (işleme kapalı) fon satılamaz. Değer, her noktada
-    "bugün hepsini satsam eline geçen" (birikmiş stopaj düşülmüş) tutardır. Getiri kıyası vergi sonrası PPF iledir."""
-    rate = (funds["stopaj"].fillna(PPF_STOPAJ * 100).clip(0, 100) / 100) if "stopaj" in funds else pd.Series(dtype=float)
-    tax_of = lambda c: PPF_STOPAJ if c == PPF_KEY else float(rate.get(c, PPF_STOPAJ))
+    "bugün hepsini satsam eline geçen" (birikmiş stopaj düşülmüş) tutardır. Getiri kıyası vergi sonrası PPF iledir.
+
+    Stopaj payın alış tarihindeki orana göre (tax.GENERAL_SCHEDULE: 30.04.2024'e kadar alınan pay %0 ...), aynı fonun
+    farklı tarihli payları FIFO ile satılır (tax.Lots)."""
+    cur_pct = funds["stopaj"] if "stopaj" in funds else pd.Series(dtype=float)
+    new_lots = lambda c: tax.Lots(np.nan if c == PPF_KEY else cur_pct.get(c, np.nan))
     cols = {c: k for k, c in enumerate(px.columns)}
     P, PP = px.values, ppf.values
 
@@ -139,7 +154,7 @@ def _realistic(hist: list[dict], dates: pd.DatetimeIndex, px: pd.DataFrame, ppf:
         return bool(np.all(win == win[-1]))
 
     def liquid(pos, cash, k):
-        return cash + sum(u * price(c, k) - tax_of(c) * max(u * price(c, k) - cost, 0.0) for c, (u, cost) in pos.items())
+        return cash + sum(L.units * price(c, k) - L.tax_if_sold(price(c, k)) for c, L in pos.items())
 
     pos, cash, vals, tax_paid, lag_days, locked_n, switches = {}, 100.0, [], 0.0, [], 0, 0
     for k, h in enumerate(hist):
@@ -150,7 +165,7 @@ def _realistic(hist: list[dict], dates: pd.DatetimeIndex, px: pd.DataFrame, ppf:
         if not vals:
             vals.append(100.0)
         w = {f["code"]: f["w"] for f in h["funds"]} or {PPF_KEY: 1.0}
-        cur = {c: u * price(c, ka) for c, (u, _) in pos.items()}
+        cur = {c: L.units * price(c, ka) for c, L in pos.items()}
         V = cash + sum(cur.values())
         locked = {c for c in pos if stale(c, ka)}
         locked_n += len(locked)
@@ -163,28 +178,24 @@ def _realistic(hist: list[dict], dates: pd.DatetimeIndex, px: pd.DataFrame, ppf:
                 continue
             val, t = cur[c], tgt.get(c, 0.0)
             if val > t + 1e-9:
-                frac = (val - t) / val
-                basis = pos[c][1] * frac
-                tax = tax_of(c) * max(val - t - basis, 0.0)
-                cash += val - t - tax
-                tax_paid += tax
-                pos[c] = [pos[c][0] * (1 - frac), pos[c][1] - basis]
-                if pos[c][0] <= 1e-12:
+                gross, paid = pos[c].sell((val - t) / price(c, ka), price(c, ka))
+                cash += gross - paid
+                tax_paid += paid
+                if pos[c].units <= 1e-12:
                     del pos[c]
                 lag = max(lag, _valor(c, funds))
                 switches += 1
         kb = min(ka + lag, ke)
         if lag:
             lag_days.append(kb - ka)
-        need = {c: t - (pos[c][0] * price(c, ka) if c in pos else 0.0) for c, t in tgt.items()}
+        need = {c: t - (pos[c].units * price(c, ka) if c in pos else 0.0) for c, t in tgt.items()}
         need = {c: n for c, n in need.items() if n > 1e-9 and np.isfinite(price(c, kb)) and price(c, kb) > 0}
         tot = sum(need.values())
         if tot > 0 and cash > 0:
             spend = cash
             for c, n in need.items():
                 amt = spend * n / tot
-                u, cost = pos.get(c, [0.0, 0.0])
-                pos[c] = [u + amt / price(c, kb), cost + amt]
+                pos.setdefault(c, new_lots(c)).buy(amt / price(c, kb), amt, dates[kb])
                 cash -= amt
         vals.append(liquid(pos, cash, ke))
     return {"values": vals, "taxPaid": tax_paid, "locked": locked_n, "switches": switches,
@@ -257,9 +268,13 @@ def _cagr(px: pd.DataFrame, n: int) -> pd.Series:
 
 
 def _metrics(px: pd.DataFrame, ppf: pd.Series, tufe: pd.Series | None, stopaj: pd.Series) -> pd.DataFrame:
-    """px: adayların fiyatları (son satır = bugün). ppf/tufe aynı tarihlerde."""
+    """px: adayların fiyatları (son satır = bugün). ppf/tufe aynı tarihlerde.
+
+    Vergi sonrası getiri, son satırın tarihinde (o gün) alınan payın stopaj oranıyla hesaplanır (point-in-time)."""
     out = pd.DataFrame(index=px.columns)
-    tax = stopaj.reindex(px.columns).fillna(17.5).clip(0, 100) / 100
+    as_of = px.index[-1] if len(px.index) else pd.Timestamp.today()
+    rate_now = tax.rates_at(stopaj.reindex(px.columns), as_of)
+    ppf_rate = tax.general_rate(as_of)
     bench = {}
     windows = [k for k, (n, _) in RET_WINDOWS.items() if len(px) > n]
     for k, (n, _) in RET_WINDOWS.items():
@@ -271,13 +286,13 @@ def _metrics(px: pd.DataFrame, ppf: pd.Series, tufe: pd.Series | None, stopaj: p
         out[f"cagr_{k}"] = gross
         # Stopaj kazanç üzerinden: toplam kazanç × (1 - oran), sonra yıllığa çevrilir
         total = (1 + gross) ** (n / 252) - 1
-        out[f"net_{k}"] = (1 + total * (1 - tax)) ** (252 / n) - 1
+        out[f"net_{k}"] = (1 + total * (1 - rate_now)) ** (252 / n) - 1
         p_tot = float(ppf.iloc[-1] / ppf.iloc[-1 - n] - 1) if len(ppf) > n else np.nan
         t_tot = (float(tufe.iloc[-1] / tufe.iloc[-1 - n] - 1)
                  if tufe is not None and len(tufe) > n and pd.notna(tufe.iloc[-1 - n]) else np.nan)
         bench[k] = {
             "ppf": (1 + p_tot) ** (252 / n) - 1,
-            "ppf_net": (1 + p_tot * (1 - PPF_STOPAJ)) ** (252 / n) - 1,
+            "ppf_net": (1 + p_tot * (1 - ppf_rate)) ** (252 / n) - 1,
             "tufe": (1 + t_tot) ** (252 / n) - 1 if pd.notna(t_tot) else np.nan,
         }
 
@@ -713,6 +728,63 @@ def _hold(res: dict, prev, m: pd.DataFrame, i: int, dates) -> dict:
     return {**res, "funds": sorted(fl, key=lambda f: -f["w"])}
 
 
+def _entries(hist_key: list[dict]) -> dict:
+    """Sepette kesintisiz duran her fonun ilk alış günü (kurulumun ertesi işlem günü, indeks)."""
+    out: dict = {}
+    for h in hist_key:
+        out = {f["code"]: out.get(f["code"], h["i"] + 1) for f in h["funds"]}
+    return out
+
+
+def _tax_aware(res: dict, prev: dict | None, entries: dict, ok: set, i: int, dates, px: pd.DataFrame,
+               ppf: pd.Series, stopaj_cur: pd.Series, m: pd.DataFrame, funds: pd.DataFrame) -> tuple[dict, list]:
+    """Sepetten çıkarılan ama profile hâlâ uygun (ok) fonu, satış + vergi maliyeti beklenen getiri farkından büyükse
+    tutar: yerine girecek fonun (aynı dilim, yoksa aynı köklü/kategori, yoksa aynı köklü olan) ağırlığını alır.
+    Döndürür: (yeni sonuç, [(tutulan, yerine girmeyen, maliyet, fayda), ...])."""
+    if not TAX_AWARE or not prev or not prev["funds"] or not res["funds"]:
+        return res, []
+    prev_codes = {f["code"] for f in prev["funds"]}
+    new = {f["code"]: f for f in res["funds"]}
+    dropped = [f for f in prev["funds"] if f["code"] not in new and not f.get("cash") and f["code"] in ok
+               and f["code"] in entries and f["code"] in px]
+    added = [f for f in res["funds"] if f["code"] not in prev_codes and not f.get("cash")]
+    if not dropped or not added:
+        return res, []
+    g = float(ppf.iloc[i] / ppf.iloc[max(0, i - 252)] - 1)      # beklenen yıllık getiri ölçüsü: PPF 1Y
+    buy_day = dates[min(i + 1, len(dates) - 1)]
+    rate_new = tax.rates_at(stopaj_cur, buy_day)
+    cagr = m["cagr_1y"] if "cagr_1y" in m else pd.Series(dtype=float)
+    out, log = dict(new), []
+    for d in sorted(dropped, key=lambda f: -f["w"]):
+        c = d["code"]
+        pool = [a for a in added if a["code"] in out]
+        tiers = ([a for a in pool if d.get("sleeve") and a.get("sleeve") == d.get("sleeve")],
+                 [a for a in pool if bool(a.get("bank")) == bool(m.at[c, "bank"]) and a.get("category") == m.at[c, "category"]],
+                 [a for a in pool if bool(a.get("bank")) == bool(m.at[c, "bank"])])
+        cand = next((t for t in tiers if t), [])
+        if not cand:
+            continue
+        a = max(cand, key=lambda x: x["w"])
+        ei = entries[c]
+        p0, p1 = px[c].iloc[ei], px[c].iloc[i]
+        gain = float(p1 / p0 - 1) if pd.notna(p0) and pd.notna(p1) and p0 > 0 else 0.0
+        r_old = tax.rate(stopaj_cur.get(c, np.nan), dates[ei])
+        r_new = float(rate_new.get(a["code"], tax.general_rate(buy_day)))
+        cost = (r_old * max(gain, 0.0) / (1 + gain) + max(r_new - r_old, 0.0) * g * TAX_HORIZON
+                + _valor(c, funds) / 252 * g)
+        c_new, c_old = cagr.get(a["code"], np.nan), cagr.get(c, np.nan)
+        benefit = TAX_PERSIST * float(c_new - c_old) * TAX_HORIZON if pd.notna(c_new) and pd.notna(c_old) else np.inf
+        if benefit >= cost:
+            continue
+        w = out.pop(a["code"])["w"]
+        out[c] = {**_row(m, c), "score": d.get("score"), "sleeve": d.get("sleeve"), "cash": False, "taxKeep": True, "w": w, "code": c}
+        log.append((c, a["code"], round(cost * 100, 2), round(benefit * 100, 2)))
+    if not log:
+        return res, []
+    fl = sorted(out.values(), key=lambda f: -f["w"])
+    return {**res, "funds": fl}, log
+
+
 def _int_weights(ws: list[float]) -> list[int]:
     """Ağırlıkları toplamı tam 100 olan tam sayılara çevirir (en büyük kalan yöntemi)."""
     raw = [w * 100 for w in ws]
@@ -747,14 +819,14 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
     is_public = is_public.reindex(px.columns).fillna(False)
     cat_all = funds["category"].reindex(px.columns)
     med_cache, dist_cache = {}, {}
-    stopaj_all = funds["stopaj"].reindex(px.columns).fillna(PPF_STOPAJ * 100).clip(0, 100) / 100
+    stopaj_cur = funds["stopaj"].reindex(px.columns)
 
     def fund_dist(a, e):
         """Aynı dönemde (a alış, e son) büyük halka açık fonları alıp tutmanın vergi sonrası toplam getirisi (%)."""
         if (a, e) not in dist_cache:
             r = px.loc[e] / px.loc[a] - 1
             ok = r.notna() & (r.abs() < 20) & is_public & (size_p.loc[a] >= MIN_AUM) & (inv_p.loc[a] >= MIN_INVESTORS)
-            dist_cache[(a, e)] = (r * (1 - stopaj_all))[ok] * 100
+            dist_cache[(a, e)] = (r * (1 - tax.rates_at(stopaj_cur, a)))[ok] * 100
         return dist_cache[(a, e)]
 
     def cat_medians(i, a, e):
@@ -767,6 +839,7 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
     # Her dönem kurulan sepetler (point-in-time), son kurulan = bugünkü sepet
     forms = [i for i in formation_days(dates) if i >= EARLY_HISTORY and i + 1 < len(dates) and (not scores_at or i in scores_at)]
     history = {k: [] for k in PROFILES}
+    tax_keeps = {k: [] for k in PROFILES}
     last = {}
     for i in forms:
         m, wk = universe(price, panel, funds, ppf, tufe, i, scores_at.get(i))
@@ -776,10 +849,14 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
             prev = [f["code"] for f in prev_entry["funds"]] if prev_entry else None
             if prof.get("sleeves"):
                 res = _sleeves(m, prof, safe_pick, prev_entry, i, dates, px, funds)
+                ok = set(m.index)
             else:
                 res = pick(m, wk, prof, prev, safe=safe_pick if key != "guvenli" else None)
                 if prof.get("hold"):
                     res = _hold(res, prev_entry, m, i, dates)
+                ok = set(m.index[_gate(m, prof)[0]]) if not m.empty else set()
+            res, kept = _tax_aware(res, prev_entry, _entries(history[key]), ok, i, dates, px, ppf, stopaj_cur, m, funds)
+            tax_keeps[key].extend((dates[i].strftime("%Y-%m-%d"), *k) for k in kept)
             if key == "guvenli":
                 safe_pick = res
             history[key].append({"i": i, "funds": res["funds"], "pool": res["pool"]})
@@ -913,7 +990,7 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
             costs = None
             if len(net["values"]) == len(points):
                 lv_net = pd.Series(net["values"], index=points)
-                ppf_net = 100 * (1 + (ppf_l / ppf_l.iloc[0] - 1) * (1 - PPF_STOPAJ))
+                ppf_net = 100 * (1 + (ppf_l / ppf_l.iloc[0] - 1) * (1 - tax.general_rate(points[0])))
                 pn_m = ppf_net.pct_change().dropna()
                 series["modelNet"] = [round(float(x), 3) for x in lv_net.values]
                 series["ppfNet"] = [round(float(x), 3) for x in ppf_net.values]
@@ -958,6 +1035,8 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
             "basket": basket, "portfolio": port, "sinceEntry": since, "pool": cur["pool"],
             "bench": {k: {"ppf": _r(v["ppf"]), "ppfNet": _r(v["ppf_net"]), "tufe": _r(v["tufe"])} for k, v in bm.items()},
             "spiky": spiky, "history": items, "backtest": backtest,
+            "taxKeeps": [{"date": d, "kept": c, "skipped": a, "cost": co, "benefit": None if not np.isfinite(b) else b}
+                         for d, c, a, co, b in tax_keeps[key]],
             "rules": {"vol": prof["vol"], "mdd": prof["mdd"], "beat": prof["beat"], "win": prof["win"],
                       "maxCorr": prof.get("max_corr", MAX_CORR),
                       "bankMin": prof.get("bank_min"), "bankMax": prof.get("bank_max", MAX_W),
@@ -983,7 +1062,8 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
             "minAum": MIN_AUM, "minInvestors": MIN_INVESTORS, "okGrades": OK_GRADES, "maxCorr": MAX_CORR,
             "minW": MIN_W, "maxW": MAX_W, "spikeShare": SPIKE_SHARE, "spikeZ": SPIKE_Z, "spikeDay": SPIKE_DAY,
             "periodMonths": PERIOD_MONTHS, "bankBonus": BANK_BONUS, "stayBonus": STAY_BONUS,
-            "ppfStopaj": PPF_STOPAJ, "banks": sorted(BANK_FOUNDERS),
+            "taxAware": {"on": TAX_AWARE, "persist": TAX_PERSIST, "horizon": TAX_HORIZON},
+            "ppfStopaj": PPF_STOPAJ, "stopajSchedule": tax.schedule_text(), "banks": sorted(BANK_FOUNDERS),
             "excludedFounders": [{"name": k, "why": v, "funds": int((funds["founder"].map(excluded_founder) == v).sum())}
                                  for k, v in EXCLUDED_FOUNDERS.items()],
             "retWindows": {k: w for k, (_, w) in RET_WINDOWS.items()},

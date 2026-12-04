@@ -30,7 +30,7 @@
       <div class="nav-section">
         <span class="nav-heading">PİYASA</span>
         <a class="tab" data-view="genel" href="#/genel"><span class="nav-icon">▦</span><span>Genel Bakış</span></a>
-        <a class="tab" data-view="bes" href="#/bes"><span class="nav-icon">☂</span><span>BES Fonları</span></a>
+        <a class="tab" data-view="bes" data-more href="#/bes"><span class="nav-icon">☂</span><span>BES Fonları</span></a>
       </div>
       <div class="nav-section">
         <span class="nav-heading">PORTFÖYÜM</span>
@@ -39,16 +39,20 @@
       <div class="nav-section">
         <span class="nav-heading">MODELLER VE RAPORLAR</span>
         <a class="tab" data-view="model" href="#/model"><span class="nav-icon">◔</span><span>Model Portföyler</span></a>
-        <a class="tab" data-view="modelrapor" href="#/modelrapor"><span class="nav-icon">▥</span><span>Model Raporu</span></a>
+        <a class="tab" data-view="modelrapor" data-more href="#/modelrapor"><span class="nav-icon">▥</span><span>Model Raporu</span></a>
         <a class="tab" data-view="rapor" href="#/rapor"><span class="nav-icon">▤</span><span>Fon Akış Raporu</span></a>
       </div>
       <div class="nav-section">
         <span class="nav-heading">QUANT ANALİZ</span>
         <a class="tab" data-view="backtest" href="#/backtest"><span class="nav-icon">↗</span><span>Quant / Backtest</span></a>
-        <a class="tab" data-view="simulasyon" href="#/simulasyon"><span class="nav-icon">◫</span><span>Portföy Simülasyonu</span></a>
-        <a class="tab" data-view="metodoloji" href="#/metodoloji"><span class="nav-icon">◎</span><span>Metodoloji</span></a>
+        <a class="tab" data-view="hisse" data-more href="#/hisse"><span class="nav-icon">⌕</span><span>Hisse → Fon</span></a>
+        <a class="tab" data-view="karne" data-more href="#/karne"><span class="nav-icon">⟳</span><span>Süreklilik Karnesi</span></a>
+        <a class="tab" data-view="simulasyon" data-more href="#/simulasyon"><span class="nav-icon">◫</span><span>Portföy Simülasyonu</span></a>
+        <a class="tab" data-view="metodoloji" data-more href="#/metodoloji"><span class="nav-icon">◎</span><span>Metodoloji</span></a>
       </div>
+      <button class="tab more-tab" id="moreBtn" type="button" aria-expanded="false" aria-controls="moreSheet"><span class="nav-icon">⋯</span><span>Daha fazla</span></button>
     </nav>
+    <div class="more-sheet" id="moreSheet" hidden></div>
 
     <div class="sidebar-status"><span class="status-dot"></span><span id="sideStatus">TEFAS · günlük</span></div>
   </aside>

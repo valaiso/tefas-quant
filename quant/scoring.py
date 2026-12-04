@@ -32,7 +32,11 @@ QUALIFIED_RE = re.compile(r"SERBEST|N[İI]TEL[İI]KL[İI]|G[İI]R[İI][ŞS][İI]
 # =================================================================== veri
 
 def load_panel(conn: sqlite3.Connection, table: str = "prices") -> dict[str, pd.DataFrame]:
-    df = pd.read_sql(f"SELECT date, code, price, shares, investors, size FROM {table}", conn)
+    """Son HISTORY_YEARS yıl (+ tampon). Daha eski fiyatlar veritabanında arşiv olarak durur, skora girmez."""
+    hi = conn.execute(f"SELECT MAX(date) FROM {table}").fetchone()[0]
+    lo = ((pd.Timestamp(hi) - pd.Timedelta(days=config.HISTORY_YEARS * 365 + config.RETENTION_BUFFER_DAYS)).strftime("%Y-%m-%d")
+          if hi else "0000-00-00")
+    df = pd.read_sql(f"SELECT date, code, price, shares, investors, size FROM {table} WHERE date >= ?", conn, params=(lo,))
     df["date"] = pd.to_datetime(df["date"])
     panel = {
         col: df.pivot(index="date", columns="code", values=col).sort_index()
@@ -603,6 +607,49 @@ def base_grades_at(panel: dict, funds: pd.DataFrame, i: int) -> pd.Series:
     return score_funds(m)["base_grade"]
 
 
+GRADE_OF = {"GÜÇLÜ AL": "A+", "AL": "A", "İZLE": "B", "ZAYIF": "C", "UZAK DUR": "D"}
+GRADE_RANK = {"A+": 0, "A": 1, "B": 2, "C": 3, "D": 4}
+
+
+def grade_changes(conn: sqlite3.Connection, weeks: int = 8) -> dict:
+    """Haftalık not değişiklikleri (scores tablosundaki günlük fotoğraflardan): her hafta, haftanın son skor günü ile
+    bir önceki haftanın son skor günü arasında notu değişen fonlar. En yeni hafta önce."""
+    rows = conn.execute("SELECT DISTINCT date FROM scores ORDER BY date").fetchall()
+    days = [pd.Timestamp(r[0]) for r in rows]
+    if len(days) < 2:
+        return {"weeks": []}
+    s = pd.Series(days, index=days)
+    ends = list(s.groupby(s.dt.to_period("W-FRI")).max().values)[-(weeks + 1):]
+    ends = [pd.Timestamp(x) for x in ends]
+    if len(ends) < 2:
+        ends = days[-2:]
+    names = dict(conn.execute("SELECT code, name FROM funds").fetchall())
+
+    def snap(d):
+        return {c: (sig, sc, cat) for c, sig, sc, cat in conn.execute(
+            "SELECT code, signal, score, category FROM scores WHERE date = ?", (d.strftime("%Y-%m-%d"),))}
+
+    out = []
+    prev = snap(ends[0])
+    for d in ends[1:]:
+        cur = snap(d)
+        items = []
+        for c, (sig, sc, cat) in cur.items():
+            if c not in prev or prev[c][0] == sig:
+                continue
+            g0, g1 = GRADE_OF.get(prev[c][0]), GRADE_OF.get(sig)
+            if not g0 or not g1:
+                continue
+            items.append({"c": c, "n": names.get(c, c), "k": cat, "from": g0, "to": g1,
+                          "s0": round(float(prev[c][1]), 1), "s1": round(float(sc), 1),
+                          "dir": 1 if GRADE_RANK[g1] < GRADE_RANK[g0] else -1})
+        items.sort(key=lambda x: (-x["dir"], GRADE_RANK[x["to"]] if x["dir"] > 0 else -GRADE_RANK[x["to"]], -x["s1"]))
+        out.append({"from": ends[ends.index(d) - 1].strftime("%Y-%m-%d"), "to": d.strftime("%Y-%m-%d"),
+                    "up": sum(1 for x in items if x["dir"] > 0), "down": sum(1 for x in items if x["dir"] < 0), "items": items})
+        prev = cur
+    return {"weeks": out[::-1]}
+
+
 def run(conn: sqlite3.Connection) -> dict:
     panel = load_panel(conn)
     funds = load_funds(conn)
@@ -620,6 +667,9 @@ def run(conn: sqlite3.Connection) -> dict:
     scored = score_funds(metrics, founder_flag=flag, prev_grades=prev, qualified=funds["qualified"],
                          concentration=kap.recent(conn, config.CONCENTRATION["max_age_days"]))
     scored = scored.join(funds[["name", "qualified", "category_src", "founder"]], how="left")
+    ter = kap.load_ter(conn)  # KAP toplam gider oranı (bilgi amaçlı; skora girmez)
+    scored["ter_y"] = ter["ter_y"].reindex(scored.index) if len(ter) else np.nan
+    scored["ter_period"] = ter["period"].reindex(scored.index) if len(ter) else None
 
     as_of = panel["price"].index[-1].strftime("%Y-%m-%d")
     conn.executemany(

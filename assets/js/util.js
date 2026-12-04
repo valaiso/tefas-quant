@@ -45,6 +45,39 @@ const SIG_CLASS = Object.fromEntries(SIGNALS.map((s) => [s.key, s.cls]));
 export const gradeBadge = (f) =>
   `<span class="grade ${SIG_CLASS[f.sig] || ""}" title="${esc(f.sig)}">${esc(f.g)}</span>`;
 
+// Mutlak bağlam: notlar kategori içi göreli, A+ bir fon da PPF'nin ya da enflasyonun gerisinde kalabilir.
+// Fonun 1 yıllık getirisinin PPF ortancasına (meta.ctx.ppf1y) ve açıklanan son yıllık TÜFE'ye (meta.ctx.tufe1y) farkı, puan.
+const MONTHS_LONG = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+export const monthLong = (ym) => (ym ? `${MONTHS_LONG[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}` : "");
+
+export function absDiff(f, ctx) {
+  const r = f?.r?.["1y"];
+  if (r == null || !isFinite(r) || !ctx) return null;
+  const d = (b) => (b == null || !isFinite(b) ? null : r - b);
+  return { r, ppf: d(ctx.ppf1y), tufe: d(ctx.tufe1y) };
+}
+
+const signed = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${num(Math.abs(v), 1)}`;
+const side = (v) => (v >= 0 ? "üstünde" : "gerisinde");
+
+export function absText(f, ctx) {
+  const d = absDiff(f, ctx);
+  if (!d) return "";
+  const parts = [];
+  if (d.ppf != null) parts.push(`PPF ortancasının (%${num(ctx.ppf1y, 1)}) ${num(Math.abs(d.ppf), 1)} puan ${side(d.ppf)}`);
+  if (d.tufe != null) parts.push(`yıllık TÜFE'nin (${monthLong(ctx.tufeMonth)}: %${num(ctx.tufe1y, 1)}) ${num(Math.abs(d.tufe), 1)} puan ${side(d.tufe)}`);
+  return `1 yıllık getiri ${pct(d.r, 1)}${parts.length ? ": " + parts.join(", ") : ""}.`;
+}
+
+export function absCtx(f, ctx) {
+  const d = absDiff(f, ctx);
+  if (!d || (d.ppf == null && d.tufe == null)) return `<span class="abs-ctx dim">—</span>`;
+  const t = `${absText(f, ctx)} Not kategori içi sıralamadır; mutlak getiriyi göstermez.`;
+  return `<span class="abs-ctx" title="${esc(t)}" aria-label="${esc(t)}">${
+    d.ppf != null ? `<span class="${tone(d.ppf)}">PPF ${signed(d.ppf)}</span>` : ""}${
+    d.tufe != null ? `<span class="${tone(d.tufe)}">TÜFE ${signed(d.tufe)}</span>` : ""}</span>`;
+}
+
 export const signalPill = (sig) => `<span class="signal ${SIG_CLASS[sig] || ""}">${esc(sig)}</span>`;
 
 export const codeChip = (code) => `<a class="code-chip" href="#/fon/${encodeURIComponent(code)}">${esc(code)}</a>`;

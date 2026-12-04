@@ -90,7 +90,7 @@ export function render(app, _route, store) {
       <li>Kaynak: TEFAS'ın herkese açık fon verisi (fiyat, pay adedi, yatırımcı sayısı, portföy büyüklüğü) ve resmî şemsiye fon türleri.
         Yönetim ücreti, stopaj ve işlem durumu haftada bir FVT'den alınır.</li>
       <li>Güncelleme: her işlem günü, TEFAS günün fiyatlarını yayımladıktan sonra <b>günde bir kez</b>. Gün içi veri yoktur.</li>
-      <li>Saklanan geçmiş: son ${c.historyYears} yıl. Daha eski kayıtlar her güncellemede silinir.</li>
+      <li>Skorlamada kullanılan geçmiş: son ${c.historyYears} yıl. Daha eski fiyatlar ve skorlar silinmez, arşivde saklanır; kategori, yönetim ücreti ve stopaj değiştikçe tarihiyle kaydedilir (geçmiş testlerde o günün bilgisi kullanılabilsin diye).</li>
       <li>Sınırlar: Sıralama geçmiş fiyatlara dayanır; kredi, likidite ve operasyonel riskleri tam yansıtmaz.
         Yatırım tavsiyesi değildir.</li>
     </ul>

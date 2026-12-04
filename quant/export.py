@@ -101,6 +101,8 @@ def _fund_record(code: str, f: pd.Series) -> dict:
             "hot": bool(f.get("flag_hot", False)), "conc": bool(f.get("flag_concentration", False)),
         },
         "st": _r(f["stopaj"]),
+        # KAP Fon Toplam Gider Oranı: son bildirim, yıllığa çevrilmiş (yıl başından birikimli oran x 12 / ay)
+        "tgo": ({"y": _r(f["ter_y"]), "p": f.get("ter_period")} if not pd.isna(f.get("ter_y", np.nan)) else None),
         "d0": f["first_date"],
         "hd": int(f["history_days"]),
     }
@@ -119,6 +121,40 @@ def write_backtest(bt: dict, out_dir: Path = ROOT / "dist") -> None:
 
 def write_json(path: Path, value) -> None:
     _write(path, value)
+
+
+HOLDINGS_MAX_AGE_DAYS = 120  # daha eski KAP raporu çakışma hesabına girmez
+
+
+def holdings_json(hold: dict, codes: set) -> dict:
+    """KAP hisse listeleri (yalnızca skorlanan fonlar, son HOLDINGS_MAX_AGE_DAYS gün içindeki raporlar).
+    {"s": [[anahtar (ISIN), ad], ...], "f": {fon: {"d": rapor tarihi, "eq": hisse payı %, "h": [[hisse no, FPD %], ...]}}}"""
+    cut = pd.Timestamp.now() - pd.Timedelta(days=HOLDINGS_MAX_AGE_DAYS)
+    stocks: dict[str, int] = {}
+    names: list[list] = []
+    out: dict = {}
+    for code, d in sorted(hold.items()):
+        if code not in codes or not d["h"]:
+            continue
+        pub = pd.to_datetime(d.get("date"), format="%d.%m.%Y %H:%M:%S", errors="coerce")
+        if pd.isna(pub) or pub < cut:
+            continue
+        rows = []
+        for key, name, w in d["h"]:
+            if key not in stocks:
+                stocks[key] = len(names)
+                names.append([key, name or key])
+            rows.append([stocks[key], round(float(w), 2)])
+        out[code] = {"d": pub.strftime("%Y-%m-%d"), "eq": _r(d.get("equity")), "h": rows}
+    return {"s": names, "f": out}
+
+
+def add_meta(out_dir: Path, extra: dict) -> None:
+    """meta.json'a sonradan hesaplanan alanları ekler (ör. kıyaslardan gelen mutlak bağlam)."""
+    p = out_dir / "data" / "meta.json"
+    meta = json.loads(p.read_text(encoding="utf-8"))
+    meta.update(extra)
+    _write(p, meta)
 
 
 BENCH_LABELS = {"usd": "Dolar/TL", "gold": "Gram altın", "tufe": "TÜFE", "ppf": "PPF ortalaması", "sp500": "S&P 500 (TL)"}

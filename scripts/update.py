@@ -46,19 +46,27 @@ def main() -> int:
                     " ON s.code = f.code ORDER BY CASE s.signal WHEN 'GÜÇLÜ AL' THEN 0 WHEN 'AL' THEN 1 WHEN 'İZLE' THEN 2 ELSE 3 END")]
                 public = set(scoring.load_funds(conn).query("qualified == 0").index)
                 kap.update(conn, codes=[c for c in prio if c in public], budget_min=args.kap_budget_min)
+                kap.update_ter(conn, codes=[c for c in prio if c in public], budget_min=max(1.0, args.kap_budget_min / 4))
             except Exception as e:  # noqa: BLE001 - KAP erişilemezse eski raporlarla devam
                 print(f"[kap] tarama atlandı: {e}", flush=True)
     result = scoring.run(conn)
     meta = export.build(result, Path(args.out))
+    export.write_json(Path(args.out) / "data" / "holdings.json",
+                      export.holdings_json(kap.load_holdings(conn), set(result["scored"].index)))
     funds = scoring.load_funds(conn)
     bt = backtest.run(result["panel"], funds)
     baskets = bt.pop("_baskets")
     export.write_backtest(bt, Path(args.out))
+    export.write_json(Path(args.out) / "data" / "changes.json", scoring.grade_changes(conn))
     print(f"[backtest] {len(bt['signalDates'])} ay, {bt['observations']} A+ gözlemi", flush=True)
 
     print("[kıyas] dolar, altın, S&P 500, TÜFE, PPF", flush=True)
     bench = benchmarks.collect(result["panel"]["price"], funds["category"])
     export.write_benchmarks(bench, Path(args.out))
+    # Not rozetinin mutlak bağlamı: fonun 1Y getirisi PPF ortancasına ve yıllık TÜFE'ye göre
+    ca = benchmarks.cpi_annual(bench)
+    export.add_meta(Path(args.out), {"ctx": {"ppf1y": meta["riskFree"],
+                                             **({"tufe1y": ca["pct"], "tufeMonth": ca["month"]} if ca else {})}})
     sim = simulation.run(result["panel"]["price"], baskets, bench, funds["category"])
     export.write_json(Path(args.out) / "data" / "simulation.json", sim)
     if sim.get("available"):

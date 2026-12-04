@@ -1,12 +1,14 @@
-import { esc, num, pctCell, money, gradeBadge, codeChip, scoreBar, SIGNALS, trUpper, debounce } from "../util.js";
+import { esc, num, pctCell, money, gradeBadge, codeChip, scoreBar, SIGNALS, trUpper, debounce, absCtx, absDiff, monthLong } from "../util.js";
 import { qualifiedToggle, includeQualified, bindQualified, bindRows } from "./common.js";
 
 const PAGE = 50;
+let CTX = null; // meta.ctx: PPF ortancası ve yıllık TÜFE (mutlak bağlam)
 const COLUMNS = [
   { key: "rk", label: "Sıra", get: (f) => f.rk, title: "Kategori içi sıra" },
   { key: "c", label: "Fon", get: (f) => f.c, left: true },
   { key: "k", label: "Kategori", get: (f) => f.k, left: true },
   { key: "g", label: "Not", get: (f) => f.s },
+  { key: "ctx", label: "PPF / TÜFE", get: (f) => absDiff(f, CTX)?.tufe, title: "1 yıllık getirinin PPF ortancasına ve yıllık TÜFE'ye farkı (puan). Not kategori içi sıralamadır; bu sütun mutlak bağlamı gösterir." },
   { key: "s", label: "Skor", get: (f) => f.s },
   { key: "r1a", label: "1 Ay", get: (f) => f.r["1a"] },
   { key: "r3a", label: "3 Ay", get: (f) => f.r["3a"] },
@@ -22,11 +24,15 @@ const COLUMNS = [
 const penalty = (f) => (f.p.investor || 0) + (f.p.outflow || 0) + (f.p.anomaly || 0);
 
 const state = { q: "", cat: "", sig: "", sort: "s", dir: -1, page: 0, picked: new Set() };
+const ASC = ["rk", "c", "k", "vol", "pen"];
+// Telefonda tablo başlığı gizlendiği için sıralama seçimle yapılır
+const MOBILE_SORTS = [["s", "Skor"], ["r1y", "1 yıllık getiri"], ["ctx", "TÜFE farkı"], ["r1a", "1 aylık getiri"], ["aum", "Büyüklük"], ["inv", "Yatırımcı"], ["vol", "Volatilite (düşük önce)"]];
 
 export function render(app, route, store) {
   if (route.params.has("sig")) state.sig = route.params.get("sig");
   if (route.params.has("k")) state.cat = route.params.get("k");
   const cats = [...new Set(store.funds.map((f) => f.k))].sort((a, b) => a.localeCompare(b, "tr"));
+  CTX = store.meta.ctx || null;
 
   app.innerHTML = `
   <section class="card filters">
@@ -36,8 +42,12 @@ export function render(app, route, store) {
         ${cats.map((c) => `<option ${c === state.cat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
       <label class="field"><span>Sinyal</span><select id="fsig"><option value="">Tüm notlar</option>
         ${SIGNALS.map((s) => `<option value="${s.key}" ${s.key === state.sig ? "selected" : ""}>${s.grade} · ${s.key}</option>`).join("")}</select></label>
+      <label class="field mobile-only"><span>Sırala</span><select id="fsort">
+        ${MOBILE_SORTS.map(([k, l]) => `<option value="${k}" ${k === state.sort ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <div class="field field-end">${qualifiedToggle()}</div>
     </div>
+    ${CTX ? `<p class="dim abs-note">Notlar kategori içi sıralamadır. <b>PPF / TÜFE</b> sütunu fonun 1 yıllık getirisinin PPF ortancasına
+      (%${num(CTX.ppf1y, 1)}) ve yıllık TÜFE'ye (${monthLong(CTX.tufeMonth)}: %${num(CTX.tufe1y, 1)}) farkıdır (puan).</p>` : ""}
   </section>
   <section class="card">
     <div class="card-head">
@@ -78,12 +88,13 @@ export function render(app, route, store) {
     body.innerHTML = slice.map((f) => `
       <tr class="row-link" data-href="#/fon/${encodeURIComponent(f.c)}">
         <td class="pick"><input type="checkbox" data-code="${esc(f.c)}" ${state.picked.has(f.c) ? "checked" : ""} aria-label="${esc(f.c)} karşılaştır"></td>
-        <td class="num"><b>${f.rk}</b><span class="dim">/${f.ct}</span></td>
-        <td class="fund-cell left">${codeChip(f.c)}${f.fk ? `<span class="mini-flag" title="Kurucu riski: ${esc(f.fd || "")}">!</span>` : ""}<span class="name">${esc(f.n)}</span></td>
+        <td class="num c-rk"><b>${f.rk}</b><span class="dim">/${f.ct}</span></td>
+        <td class="fund-cell left c-fund">${codeChip(f.c)}${f.fk ? `<span class="mini-flag" title="Kurucu riski: ${esc(f.fd || "")}">!</span>` : ""}<span class="name">${esc(f.n)}</span></td>
         <td class="left dim cat-cell">${esc(f.k)}</td>
-        <td>${gradeBadge(f)}</td>
-        <td class="score-cell">${scoreBar(f.s)}</td>
-        <td>${pctCell(f.r["1a"])}</td><td>${pctCell(f.r["3a"])}</td><td>${pctCell(f.r["1y"])}</td><td>${pctCell(f.r["3y"])}</td>
+        <td class="c-g">${gradeBadge(f)}</td>
+        <td class="c-ctx">${absCtx(f, CTX)}</td>
+        <td class="score-cell c-s">${scoreBar(f.s)}</td>
+        <td>${pctCell(f.r["1a"])}</td><td>${pctCell(f.r["3a"])}</td><td class="c-r1y">${pctCell(f.r["1y"])}</td><td>${pctCell(f.r["3y"])}</td>
         <td>%${num(f.m.vol, 1)}</td><td>${num(f.m.sharpe)}</td>
         <td>${num(f.inv, 0)}</td><td>${money(f.aum)}</td>
         <td class="${penalty(f) > 0 ? "down" : "dim"}">${penalty(f) > 0 ? "−" + num(penalty(f), 1) : "—"}</td>
@@ -113,10 +124,13 @@ export function render(app, route, store) {
   app.querySelector("#fq").addEventListener("input", debounce((e) => { state.q = e.target.value; state.page = 0; draw(); }, 150));
   app.querySelector("#fcat").addEventListener("change", (e) => { state.cat = e.target.value; state.page = 0; draw(); });
   app.querySelector("#fsig").addEventListener("change", (e) => { state.sig = e.target.value; state.page = 0; draw(); });
+  app.querySelector("#fsort").addEventListener("change", (e) => {
+    state.sort = e.target.value; state.dir = ASC.includes(state.sort) ? 1 : -1; state.page = 0; draw();
+  });
   bindQualified(app, () => { state.page = 0; draw(); });
   app.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => {
     const key = th.dataset.key;
-    state.dir = state.sort === key ? -state.dir : (["rk", "c", "k", "vol", "pen"].includes(key) ? 1 : -1);
+    state.dir = state.sort === key ? -state.dir : (ASC.includes(key) ? 1 : -1);
     state.sort = key;
     draw();
   }));

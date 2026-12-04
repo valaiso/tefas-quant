@@ -232,14 +232,27 @@ def sync_fvt(conn: sqlite3.Connection, end: dt.date, force: bool = False,
 
 
 def prune(conn: sqlite3.Connection, today: dt.date) -> int:
-    """HISTORY_YEARS yıldan eski fiyatları ve skor fotoğraflarını siler."""
+    """Eskiden HISTORY_YEARS yıldan eski fiyatları siliyordu. Artık ham fiyatlar, BES fiyatları ve skor fotoğrafları
+    arşiv olarak saklanır (ileride daha uzun geçmiş testi için); skorlama yalnızca son HISTORY_YEARS yılı okur
+    (scoring.load_panel). Yalnızca arşivin boyutunu yazar."""
     cutoff = today - dt.timedelta(days=config.HISTORY_YEARS * 365 + config.RETENTION_BUFFER_DAYS)
-    removed = conn.execute("DELETE FROM prices WHERE date < ?", (cutoff.isoformat(),)).rowcount
-    removed += conn.execute("DELETE FROM bes_prices WHERE date < ?", (cutoff.isoformat(),)).rowcount
-    conn.execute("DELETE FROM scores WHERE date < ?", (cutoff.isoformat(),))
+    old = conn.execute("SELECT COUNT(*) FROM prices WHERE date < ?", (cutoff.isoformat(),)).fetchone()[0]
+    print(f"[arşiv] {cutoff} öncesi {old} fiyat satırı saklanıyor (skorlamaya girmez)", flush=True)
+    return 0
+
+
+def archive_categories(conn: sqlite3.Connection, today: dt.date) -> int:
+    """Kategorisi değişen (ya da ilk kez görülen) fonları category_history'ye bugünün tarihiyle yazar."""
+    last = dict(conn.execute(
+        "SELECT h.code, h.category FROM category_history h JOIN (SELECT code, MAX(date) d FROM category_history GROUP BY code) m"
+        " ON m.code = h.code AND m.d = h.date").fetchall())
+    rows = [(c, today.isoformat(), cat, src) for c, cat, src in conn.execute("SELECT code, category, category_src FROM funds")
+            if c not in last or last[c] != cat]
+    conn.executemany("INSERT OR REPLACE INTO category_history (code, date, category, src) VALUES (?, ?, ?, ?)", rows)
     conn.commit()
-    print(f"[budama] {cutoff} öncesi {removed} fiyat satırı silindi", flush=True)
-    return removed
+    if rows:
+        print(f"[arşiv] {len(rows)} fonun kategorisi kaydedildi", flush=True)
+    return len(rows)
 
 
 def _recent(conn: sqlite3.Connection, client: Tefas, kind: str, today: dt.date, cutoff: dt.date) -> dt.date:
@@ -317,5 +330,6 @@ def update(conn: sqlite3.Connection, delay: float = 3.0, full: bool = False,
         _backfill(conn, client, BES_KIND, cutoff, bes_recent, out_of_time)
 
     sync_categories(conn, client, today, force=full)
+    archive_categories(conn, today)
     sync_fvt(conn, today, force=full)
     prune(conn, today)

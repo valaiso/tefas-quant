@@ -25,7 +25,8 @@ from . import model
 NEIGHBORS = [
     ("Korelasyon sınırı", {"corr_shift": -0.05}, "-0,05"), ("Korelasyon sınırı", {"corr_shift": 0.05}, "+0,05"),
     ("En düşük puan", {"profiles": {"*": {"min_score": 30}}}, "30"), ("En düşük puan", {"profiles": {"*": {"min_score": 50}}}, "50"),
-    ("Süreklilik puanı", {"STAY_BONUS": 5.0}, "5"), ("Süreklilik puanı", {"STAY_BONUS": 15.0}, "15"),
+    ("Vergi kuralı: farkın kalıcılığı", {"TAX_PERSIST": 0.3}, "0,3"), ("Vergi kuralı: farkın kalıcılığı", {"TAX_PERSIST": 0.7}, "0,7"),
+    ("Vergi kuralı: ufuk", {"TAX_HORIZON": 0.5}, "6 ay"), ("Vergi kuralı: ufuk", {"TAX_HORIZON": 2.0}, "2 yıl"),
     ("Sıçrama sınırı", {"SPIKE_SHARE": 0.35}, "%35"), ("Sıçrama sınırı", {"SPIKE_SHARE": 0.45}, "%45"),
     ("Yıllık yenileme ayı", {"REBALANCE_MONTH": 3}, "Mart"), ("Yıllık yenileme ayı", {"REBALANCE_MONTH": 6}, "Haziran"),
     ("Yıllık yenileme ayı", {"REBALANCE_MONTH": 9}, "Eylül"),

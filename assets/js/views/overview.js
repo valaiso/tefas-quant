@@ -1,4 +1,4 @@
-import { esc, num, pct, pctCell, money, dateTR, gradeBadge, codeChip, scoreBar, SIGNALS } from "../util.js";
+import { esc, num, pct, pctCell, money, dateTR, gradeBadge, codeChip, scoreBar, SIGNALS, absCtx } from "../util.js";
 import { qualifiedToggle, includeQualified, bindQualified, bindRows } from "./common.js";
 
 export function render(app, _route, store) {
@@ -63,6 +63,7 @@ export function render(app, _route, store) {
           <div><span>1 Yıl</span><b class="${f.r["1y"] >= 0 ? "up" : "down"}">${pct(f.r["1y"], 1)}</b></div>
           <div><span>Fon sayısı</span><b>${f.ct}</b></div>
         </div>
+        ${meta.ctx ? `<div class="leader-abs"><span class="dim">1Y farkı</span>${absCtx(f, meta.ctx)}</div>` : ""}
       </a>`).join("")}
     </div>
   </section>

@@ -30,6 +30,60 @@ MIN_HISTORY = 63  # ilk sinyal için evrende gereken işlem günü
 
 
 GRADES = ["A+", "A", "B", "C", "D"]
+PERSIST_MONTHS = (3, 6, 12)
+PERSIST_MIN_CAT = 8  # çeyrek ayrımı için kategoride gereken en az fon
+
+
+def persistence(data: pd.DataFrame) -> dict:
+    """Süreklilik karnesi (point-in-time aylık skorlardan).
+
+    quartile[k]: bir ay sonunda kategorisinin üst çeyreğindeki (skora göre) fonların k ay sonra hâlâ üst çeyrekte olma
+    oranı. Sıralama rastgele olsaydı beklenti %25'tir. gone: k ay sonra artık skorlanmayan (kapanan, fiyatı duran) payı.
+    bottom[k]: alt çeyrekteki fonların k ay sonra hâlâ alt çeyrekte olma oranı (aynı kıyas).
+    transition: 12 ay sonraki notun dağılımı (satır: başlangıç notu; "out": artık skorlanmıyor)."""
+    d = data[["date", "code", "category", "grade", "score"]].dropna(subset=["score"]).copy()
+    d = d[d.groupby(["date", "category"])["score"].transform("size") >= PERSIST_MIN_CAT]
+    q = d.groupby(["date", "category"])["score"].rank(pct=True)
+    d["top"], d["bottom"] = q > 0.75, q <= 0.25
+    sig = sorted(d["date"].unique())
+    pos = {t: k for k, t in enumerate(sig)}
+    by = {t: g.set_index("code") for t, g in d.groupby("date")}
+    out: dict = {"quartile": {}, "bottom": {}, "transition": {}, "random": 25.0}
+    for k in PERSIST_MONTHS:
+        for key, col in (("quartile", "top"), ("bottom", "bottom")):
+            stay = gone = n = 0
+            series = []
+            for t in sig:
+                j = pos[t] + k
+                if j >= len(sig):
+                    break
+                a, b = by[t], by[sig[j]]
+                sel = a.index[a[col]]
+                if not len(sel):
+                    continue
+                later = b[col].reindex(sel)
+                n_t, s_t, g_t = len(sel), int(later.fillna(False).astype(bool).sum()), int(later.isna().sum())
+                n, stay, gone = n + n_t, stay + s_t, gone + g_t
+                series.append([pd.Timestamp(t).strftime("%Y-%m-%d"), round(s_t / n_t * 100, 1)])
+            out[key][str(k)] = {"stay": round(stay / n * 100, 1) if n else None, "gone": round(gone / n * 100, 1) if n else None,
+                                "n": n, "series": series}
+    # 12 ay sonraki not (tüm skorlanan fonlar)
+    allg = data[["date", "code", "grade"]].copy()
+    sig_all = sorted(allg["date"].unique())
+    by_all = {t: g.set_index("code")["grade"] for t, g in allg.groupby("date")}
+    counts = {g: {h: 0 for h in GRADES + ["out"]} for g in GRADES}
+    for k, t in enumerate(sig_all):
+        if k + 12 >= len(sig_all):
+            break
+        a, b = by_all[t], by_all[sig_all[k + 12]]
+        later = b.reindex(a.index).fillna("out")
+        for g0, g1 in zip(a.values, later.values):
+            if g0 in counts:
+                counts[g0][g1 if g1 in counts[g0] else "out"] += 1
+    out["transition"] = {g0: {"n": sum(r.values()), **{g1: round(v / max(sum(r.values()), 1) * 100, 1) for g1, v in r.items()}}
+                         for g0, r in counts.items()}
+    out["months"] = len(sig)
+    return out
 
 
 def run(panel: dict, funds: pd.DataFrame, grade: str = "A+") -> dict:
@@ -127,6 +181,7 @@ def run(panel: dict, funds: pd.DataFrame, grade: str = "A+") -> dict:
         "byCategory": by_cat,
         "byGrade": by_grade,
         "byDate": by_date,
+        "persistence": persistence(data),
         "observations": int(len(sel)),
         "_baskets": baskets,  # dışa yazılmaz; simulation.run kullanır
     }

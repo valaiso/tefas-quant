@@ -66,6 +66,15 @@ CREATE TABLE IF NOT EXISTS fee_history (
     PRIMARY KEY (code, date)
 ) WITHOUT ROWID;
 
+-- Kategori geçmişi (değiştiği gün yazılır): geçmiş testlerde o günün kategorisi kullanılabilsin diye
+CREATE TABLE IF NOT EXISTS category_history (
+    code TEXT NOT NULL,
+    date TEXT NOT NULL,
+    category TEXT,
+    src TEXT,
+    PRIMARY KEY (code, date)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE INDEX IF NOT EXISTS idx_prices_date ON prices (date);
 """

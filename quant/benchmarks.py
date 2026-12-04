@@ -288,6 +288,27 @@ def cpi_view(s: pd.Series) -> tuple[pd.Series, str | None]:
     return res, known
 
 
+def cpi_annual(bench: pd.DataFrame) -> dict | None:
+    """Açıklanan son ayın yıllık TÜFE değişimi: {"pct": 31.2, "month": "2026-10"} (fon notunun mutlak bağlamı için)."""
+    if "tufe" not in bench or not bench["tufe"].notna().any():
+        return None
+    v = bench["tufe"].dropna()
+    v = v[v > 0]
+    by_month: dict[str, float] = {}
+    prev = None
+    for d, x in v.items():
+        if prev is not None and abs(x - prev) > 1e-9:
+            by_month[(d - pd.DateOffset(months=1)).strftime("%Y-%m")] = float(x)
+        prev = x
+    if not by_month:
+        return None
+    known = max(by_month)
+    back = f"{int(known[:4]) - 1}-{known[5:]}"
+    if back not in by_month:
+        return None
+    return {"pct": round((by_month[known] / by_month[back] - 1) * 100, 2), "month": known}
+
+
 CPI_VIEW = "tufe_view"
 
 

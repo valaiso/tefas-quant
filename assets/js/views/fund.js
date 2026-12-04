@@ -1,6 +1,7 @@
-import { esc, num, pct, pctCell, money, dateTR, gradeBadge, signalPill, codeChip, scoreBar, COMPONENT_LABELS, RETURN_LABELS } from "../util.js";
+import { esc, num, pct, pctCell, money, dateTR, gradeBadge, signalPill, codeChip, scoreBar, COMPONENT_LABELS, RETURN_LABELS, absText } from "../util.js";
 import { lineChart, rebase } from "../chart.js";
 import { bindRows } from "./common.js";
+import { loadHoldings, similar, stockName, stockKey } from "../holdings.js";
 
 const PERIODS = [
   { key: "6a", label: "6A", days: 182 },
@@ -97,6 +98,8 @@ export async function render(app, route, store, opts = {}) {
     </div>
     <div class="fund-hero-score">${ring(f.s)}<div class="fund-grade">${gradeBadge(f)}<span>${esc(f.sig)}</span></div></div>
   </section>
+  ${!bes && absText(f, store.meta.ctx) ? `<div class="notice">⚖ <b>Mutlak bağlam:</b> ${esc(f.g)} notu fonun kategorisindeki yerini gösterir, kazancını değil.
+    ${esc(absText(f, store.meta.ctx))}</div>` : ""}
 
   ${f.fk ? `<div class="notice danger">⛔ <b>Kurucu riski (${esc(f.fd || "portföy şirketi")}):</b> bu şirketin halka açık
     ${store.meta.founderRisk?.[f.fd]?.total ?? "?"} fonundan ${store.meta.founderRisk?.[f.fd]?.problem ?? "birçoğu"} tanesi işleme kapalı, çökmüş ya da fiyatı durmuş.
@@ -146,6 +149,7 @@ export async function render(app, route, store, opts = {}) {
   </div>
 
   ${sbList}
+  <section class="card" id="holdCard" hidden></section>
 
   <div class="grid grid-3">
     <section class="card">
@@ -180,7 +184,8 @@ export async function render(app, route, store, opts = {}) {
         <tr><td>3A akış / büyüklük</td><td>${pctCell(f.fr3, 1)}</td></tr>
         ${bes ? `<tr><td>Fon işletim gideri</td><td>fiyata yansır</td></tr>
         <tr><td>Stopaj</td><td>birikimde yok (çıkışta %15 / %10 / %5)</td></tr>` : `<tr><td>Yönetim ücreti</td><td>%${num(f.fee)}</td></tr>
-        <tr><td>Stopaj</td><td>${f.st == null ? "—" : "%" + num(f.st, 1)}</td></tr>`}
+        <tr><td>Stopaj</td><td>${f.st == null ? "—" : "%" + num(f.st, 1)}</td></tr>
+        ${f.tgo ? `<tr><td title="KAP Fon Toplam Gider Oranı bildirimi; yıl başından birikimli oran yıllığa çevrildi">Toplam gider oranı (${esc(f.tgo.p || "")}, yıllık)</td><td>%${num(f.tgo.y)}</td></tr>` : ""}`}
       </table>
     </section>
   </div>
@@ -198,6 +203,7 @@ export async function render(app, route, store, opts = {}) {
   </section>`;
 
   bindRows(app);
+  if (!bes) holdingsCard(app.querySelector("#holdCard"), f, store);
 
   const [hist, bench] = await Promise.all([store.history(f.c), store.benchmarks()]);
   const cat = store.categories[f.k];
@@ -235,4 +241,31 @@ export async function render(app, route, store, opts = {}) {
     app.querySelectorAll("#periodSeg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
     draw(b.dataset.k);
   });
+}
+
+// KAP hisse dağılımı ve en çok çakışan fonlar (veri ayrı dosyada, sayfa açıldıktan sonra yüklenir)
+async function holdingsCard(el, f, store) {
+  const H = await loadHoldings();
+  if (!el || !el.isConnected || !H || !H.maps.has(f.c)) return;
+  const m = H.f[f.c];
+  const sim = similar(H, f.c, 6, (c) => store.byCode.has(c) && !store.byCode.get(c).q);
+  const bar = (w) => `<span class="wbar"><i style="width:${Math.min(100, w * 5)}%"></i></span>`;
+  el.hidden = false;
+  el.innerHTML = `<div class="card-head"><h2>Hisse dağılımı (KAP)</h2>
+      <span class="sub">${dateTR(m.d)} raporu · hisse payı %${num(m.eq, 1)} · <a href="#/hisse">Hisse → Fon arama</a></span></div>
+    <div class="grid grid-2 hold-grid">
+      <div><h3 class="mini-h">En büyük 10 hisse</h3>
+        <table class="compact"><tbody>${m.h.slice(0, 10).map(([k, w]) => `<tr>
+          <td class="left"><a href="#/hisse?s=${encodeURIComponent(stockKey(H, k))}">${esc(stockName(H, k))}</a></td>
+          <td>${bar(w)}%${num(w, 2)}</td></tr>`).join("")}</tbody></table></div>
+      <div><h3 class="mini-h">En çok çakışan halka açık fonlar</h3>
+        ${sim.length ? `<table class="compact"><tbody>${sim.map((x) => `<tr class="row-link" data-href="#/fon/${encodeURIComponent(x.c)}">
+          <td class="fund-cell left">${codeChip(x.c)}<span class="name">${esc(store.byCode.get(x.c)?.n || "")}</span></td>
+          <td title="Ortak hisselerde küçük ağırlıkların toplamı">%${num(x.w, 1)}</td><td class="dim">${x.n} ortak</td></tr>`).join("")}</tbody></table>
+          <a class="btn btn-sm" href="#/karsilastir?f=${[f.c, ...sim.slice(0, 2).map((x) => x.c)].join(",")}">En çok çakışan 2 fonla karşılaştır →</a>`
+          : `<p class="dim">Hisse taşıyan başka fonla çakışma yok.</p>`}
+        <p class="dim small-note">Çakışma, iki fonun ortak hisselerindeki küçük ağırlıkların toplamıdır. %50'nin üstü, iki portföyün yarısından
+          fazlasının aynı olduğunu gösterir; iki fonu birlikte tutmak çeşitlendirme sağlamaz.</p></div>
+    </div>`;
+  bindRows(el);
 }

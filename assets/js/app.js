@@ -13,6 +13,8 @@ import * as modelreport from "./views/modelreport.js";
 import * as personal from "./views/personal.js";
 import * as model from "./views/model.js";
 import * as bes from "./views/bes.js";
+import * as karne from "./views/karne.js";
+import * as stocks from "./views/stocks.js";
 
 // index.html'deki açılış güvencesine uygulamanın başladığını bildirir
 window.__tqStarted = true;
@@ -32,6 +34,8 @@ const VIEWS = {
   rapor: { mod: report, title: "Fon Akış Raporu", eyebrow: "HAFTALIK · AYLIK AKIŞ" },
   modelrapor: { mod: modelreport, title: "Model Raporu", eyebrow: "AYLIK MODEL PERFORMANSI" },
   metodoloji: { mod: method, title: "Metodoloji", eyebrow: "PUANLAMA & CEZALAR" },
+  karne: { mod: karne, title: "Süreklilik Karnesi", eyebrow: "NOTLAR KALICI MI?" },
+  hisse: { mod: stocks, title: "Hisse → Fon", eyebrow: "KAP PORTFÖY DAĞILIMI" },
 };
 
 const app = document.getElementById("app");
@@ -81,8 +85,10 @@ function parseRoute() {
 async function render() {
   const route = parseRoute();
   const def = VIEWS[route.view];
-  document.querySelectorAll(".tab").forEach((t) =>
+  document.querySelectorAll(".tab, .more-item").forEach((t) =>
     t.setAttribute("aria-current", t.dataset.view === (def.nav || route.view) ? "page" : "false"));
+  document.getElementById("moreBtn")?.setAttribute("aria-current",
+    document.querySelector(`.tab[data-more][data-view="${def.nav || route.view}"]`) ? "page" : "false");
   document.getElementById("pageTitle").textContent = def.title;
   document.getElementById("pageEyebrow").textContent = def.eyebrow;
   try {
@@ -112,6 +118,27 @@ document.getElementById("themeBtn").addEventListener("click", () => {
 });
 
 window.addEventListener("hashchange", render);
+
+// ---------------------------------------------------------------- telefonda "Daha fazla" menüsü
+// Alt menüye sığmayan sayfalar (index.html'de data-more) telefonda bu menüden açılır; masaüstünde menü düğmesi gizli.
+(function moreMenu() {
+  const btn = document.getElementById("moreBtn"), sheet = document.getElementById("moreSheet");
+  if (!btn || !sheet) return;
+  sheet.innerHTML = `<nav aria-label="Diğer sayfalar">${[...document.querySelectorAll(".tab[data-more]")].map((t) =>
+    `<a class="more-item" data-view="${t.dataset.view}" href="${t.getAttribute("href")}">${t.innerHTML}</a>`).join("")}</nav>`;
+  const close = () => { sheet.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = sheet.hidden;
+    sheet.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) sheet.querySelector("a")?.focus();
+  });
+  sheet.addEventListener("click", (e) => { if (e.target.closest("a")) close(); });
+  document.addEventListener("click", (e) => { if (!sheet.hidden && !sheet.contains(e.target)) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) { close(); btn.focus(); } });
+  window.addEventListener("hashchange", close);
+})();
 // ---------------------------------------------------------------- yenile ve denetle
 // ↻: sunucuda yeni veri ya da yeni site sürümü varsa sayfa yeniden yüklenir (görünümler veriyi kendi içinde
 // önbellekte tuttuğu için en güvenli yol); yoksa "veriler güncel" denir. Her iki durumda derlemedeki denetimin

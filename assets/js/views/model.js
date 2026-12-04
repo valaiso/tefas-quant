@@ -38,7 +38,7 @@ const BEAT = {
 const GLOSSARY = [
   ["PPF ortalaması", "Tüm para piyasası fonlarının eşit ağırlıklı günlük getiri endeksi. Faize yakın, en düşük riskli kıyas olarak kullanılır."],
   ["TÜFE", "Tüketici fiyat endeksi (enflasyon). TÜFE'yi geçen getiri reel olarak pozitiftir; veri TCMB EVDS'ten gelir. Grafikte her ayın enflasyonu o aya yayılır; henüz açıklanmamış ay son açıklanan aylık oranla tahmin edilir."],
-  ["Stopaj / vergi sonrası (net) getiri", "Fon kazancından kesilen vergi; hisse yoğun fonlarda %0, çoğu fonda %17,5. Net getiri, kazancın stopaj düşüldükten sonraki yıllık karşılığıdır."],
+  ["Stopaj / vergi sonrası (net) getiri", "Fon kazancından kesilen vergi. Oran payın alış tarihine göre belirlenir: 30.04.2024'e kadar alınan pay %0, sonra kademeli %7,5 – %15, 09.07.2025'ten beri %17,5; hisse yoğun fonlarda her zaman %0. Aynı fondan farklı tarihlerde alınan paylar ilk giren ilk çıkar (FIFO) sırasıyla satılır. Net getiri, kazancın stopaj düşüldükten sonraki yıllık karşılığıdır."],
   ["Yıllık bileşik getiri (1Y / 2Y / 3Y)", "Dönem boyunca elde edilen toplam getirinin yıllığa çevrilmiş hâli; 2Y ve 3Y'de her yıl aynı oranda kazanılmış gibi gösterir."],
   ["Oynaklık", "Günlük getirilerin standart sapmasının yıllığa çevrilmiş hâli (son 1 yıl). Ne kadar yüksekse fiyat o kadar dalgalıdır; profilleri bu ayırır."],
   ["Azami düşüş", "Son 2 yılda fonun bir zirveden sonraki en büyük değer kaybı. Kötü senaryoda ne kadar kaybettirebileceğini gösterir."],
@@ -56,7 +56,7 @@ const GLOSSARY = [
   ["Çapa (ÇAPA)", "Güvenli sepetinden gelen para piyasası fonları: Dengeli'nin %60'lık dilimi ve Atak'ta yeterli aday çıkmayan ayda eklenen park fonu."],
   ["Dolar bazında / enflasyondan arındırılmış", "Vergi ve valör sonrası getirinin dolar/TL'ye ve TÜFE'ye göre karşılığı. TL getirisi yüksek görünse de kur ve enflasyon karşısında ne kadar kazanıldığını gösterir."],
   ["Fonlar arasındaki yeri", "Aynı dönemde başta büyük (≥100 mn TL, ≥1.000 yatırımcı) halka açık fonları alıp tutmanın vergi sonrası getirisine göre modelin sırası; ör. %80 = fonların %80'inden iyi."],
-  ["Süreklilik puanı", "Önceki dönem sepette olan fona yeni kurulumda verilen +10 puan; iyi kalan fonun gereksiz yere değiştirilmesini önler (her satışta stopaj ödenir)."],
+  ["Vergi duyarlı geçiş", "Sepetten çıkan fon hâlâ uygunsa, yenisinin beklenen getiri avantajı satışta ödenecek stopajı karşılamadıkça fon değiştirilmez. Eski tarihli payların stopajı daha düşük olabildiği için (30.04.2024'e kadar alınan pay %0) gereksiz satış vergiyi öne çeker."],
   ["Fon seçimi katkısı", "Modelin getirisinin, aynı kategorilerdeki (aynı ağırlıklarla) büyük halka açık fonların ortanca getirisine oranı. Pozitifse model kategorisindeki tipik fondan iyi fon seçmiştir."],
   ["Varlık dağılımı etkisi", "Seçilen kategorilerin ortanca getirisinin PPF'ye oranı. Negatifse o dönemde bu varlık türleri (ör. hisse) PPF'nin gerisinde kalmıştır; fon seçiminden bağımsızdır."],
   ["Ayar aralığı / ileriye doğru test", "Geçmiş test, modelin ayarları bir adım oynatılarak tekrarlanır; çıkan aralık sonucun ne kadar şansa bağlı olduğunu gösterir. İleriye doğru testte ayar her ay yalnızca o güne kadarki veriye bakılarak seçilir (Bailey ve López de Prado, aşırı uyum)."],
@@ -156,14 +156,18 @@ export async function render(app, _route, store) {
       <li><b>Aday havuzu:</b> halka açık (nitelikli/özel değil), en az 3 yıl geçmiş, ≥${num(R.minAum / 1e6, 0)}m TL büyüklük, ≥${num(R.minInvestors, 0)} yatırımcı,
         fiyatı güncel; kurulum günündeki TEFAS Quant notu ${R.okGrades.join(" / ")} (C ve D alınmaz) ve o gün getiri anomalisi, kuyruk riski,
         sıcak para ya da kurucu riski bayrağı yok.</li>
-      <li><b>Vergi:</b> getiriler stopaj sonrası karşılaştırılır (hisse yoğun fonlarda %0, çoğu fonda %17,5; PPF kıyası %${num(R.ppfStopaj * 100, 1)} stopajla).
+      <li><b>Vergi:</b> fon seçiminde getiriler o gün alınan payın stopajıyla karşılaştırılır (bugün çoğu fonda ve PPF kıyasında %${num(R.ppfStopaj * 100, 1)}, hisse yoğun fonlarda %0).
+        Geçmiş testte her pay <b>alış tarihindeki</b> oranla vergilenir${R.stopajSchedule ? ` (${esc(R.stopajSchedule)})` : ""}; aynı fonun farklı tarihli payları ilk giren ilk çıkar (FIFO) sırasıyla satılır.
         Yönetim ücreti fon fiyatına zaten yansır; ayrıca düşük ücret puanda küçük avantaj sağlar.</li>
       <li><b>Sıçrama filtresi:</b> 2 yıllık getirinin %${num(R.spikeShare * 100, 0)}'ından fazlası tek aydan geliyorsa, son 3 ay kendi geçmişine göre aşırıysa
         (z &gt; ${num(R.spikeZ, 1)}), son 1 yılda tek günde ±%${num(R.spikeDay * 100, 0)}'ten büyük hareket varsa ya da 1 yıllık getiri profil sınırını aşıyorsa fon alınmaz.</li>
       <li><b>Puan:</b> vergi sonrası getiri (1Y/2Y/3Y), istikrar (12 aylık dönemlerde PPF'yi geçme oranı), Sharpe (2 yıl), azami düşüş, TEFAS Quant skoru,
-        yatırımcı sayısı ve yönetim ücreti; profil ağırlıkları aşağıda. Köklü kurucuya +${num(R.bankBonus, 0)}, önceki dönem sepette olan fona
-        +${num(R.stayBonus, 0)} süreklilik puanı. <span class="dim">Neden: fon satışında stopaj ödenir; iyi kalan fonu tutmak vergiyi erteler,
-        sık değişim bu avantajı kaybettirir.</span></li>
+        yatırımcı sayısı ve yönetim ücreti; profil ağırlıkları aşağıda. Köklü kurucuya +${num(R.bankBonus, 0)} puan.</li>
+      <li><b>Vergi duyarlı geçiş:</b> sepetten çıkan fon profile hâlâ uygunsa, yerine girecek fonun beklenen getiri avantajı
+        (1 yıllık getiri farkının %${num((R.taxAware?.persist ?? 0.5) * 100, 0)}'ı, ${num(R.taxAware?.horizon ?? 1, 0)} yıl) satışta ödenecek stopajı,
+        yeni payın daha yüksek stopaj oranını ve valör kaybını karşılamıyorsa fon değiştirilmez; eski fon yenisinin ağırlığıyla tutulur.
+        <span class="dim">Neden: her satışta kazancın stopajı ödenir ve eski tarihli payların oranı daha düşük olabilir (30.04.2024'e kadar alınan pay %0).
+        Bu kural önceki +10 süreklilik puanının yerini aldı; testte üç profilde de vergi sonrası getiri aynı ya da daha yüksek çıktı.</span></li>
       <li><b>Çeşitlendirme:</b> aynı portföy şirketinden tek fon; kategori başına sınır; seçilmiş bir fonla haftalık getiri korelasyonu &gt; ${num(R.maxCorr, 2)}
         olan fon alınmaz (Atak'ta ${num(m.profiles.atak?.rules?.maxCorr ?? R.maxCorr, 2)}; Güvenli hariç: düşük oynaklıklı fonlar faizle birlikte hareket eder).</li>
       <li><b>Yönetici riski:</b> Güvenli 2 fonla kurulur: %60 tek köklü fonda, kalan %40 tek diğer fonda. Atak'ın fonlarının en az %50'si köklü kurucularda,
@@ -279,7 +283,9 @@ export async function render(app, _route, store) {
         diğerleri ${R.valor?.["diğer"] ?? 2}, yabancı / döviz fonları ${R.valor?.["yabancı / döviz"] ?? 3} işlem günü), fiyatı ${R.lockDays ?? 5} işlem günü değişmeyen
         (işleme kapalı) fon satılamaz; her noktadaki değer "bugün hepsini satsam eline geçen" tutardır. Kıyası, test başında alınıp hiç satılmayan PPF'nin vergi sonrası değeridir.
         ${bt.costs ? `Test boyunca ${num(bt.costs.switches, 0)} satış yapıldı, ödenen stopaj başlangıç tutarının %${num(bt.costs.taxPaid, 1)}'i${bt.costs.locked ? `, ${num(bt.costs.locked, 0)} kez fon işleme kapalı olduğu için satılamadı` : ""}.` : ""}
-        Vergi öncesi çizgi ve kategori kıyasları stopaj öncesidir. Stopaj oranları bugünkü oranlardır.
+        ${p.taxKeeps?.length ? `Vergi duyarlı geçiş kuralı ${num(p.taxKeeps.length, 0)} kez fonu değiştirmek yerine tuttu (son: ${dateTR(p.taxKeeps[p.taxKeeps.length - 1].date)}, ${esc(p.taxKeeps[p.taxKeeps.length - 1].kept)} tutuldu, ${esc(p.taxKeeps[p.taxKeeps.length - 1].skipped)} alınmadı).` : ""}
+        Vergi öncesi çizgi ve kategori kıyasları stopaj öncesidir. Her pay alış tarihindeki stopaj oranıyla vergilenir (30.04.2024'e kadar alınan pay %0);
+        bu yüzden test başında alınıp tutulan PPF'nin vergi sonrası değeri, alış tarihi o dönemdeyse vergi öncesiyle aynıdır.
         Veri 5 yıllık olduğu için test ${dateTR(bt.dates[0])} tarihinde, 2 yıllık geçmişle başlıyor; ilk dönemlerde 3 yıllık pencere henüz yokken kurallar 1 ve 2 yıllık pencerelerle uygulandı (bugünkü sepet her zaman 3 yıllık kuralla kurulur). ${p.history.length} aylık bir test, sonuçlar dikkatle okunmalı.</div>
     </section>` : ""}
 

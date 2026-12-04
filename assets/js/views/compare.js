@@ -1,5 +1,6 @@
 import { esc, num, pctCell, money, gradeBadge, searchFunds, COMPONENT_LABELS, RETURN_LABELS } from "../util.js";
 import { lineChart, rebase } from "../chart.js";
+import { loadHoldings, overlap, stockName } from "../holdings.js";
 
 const MAX = 5;
 
@@ -60,9 +61,11 @@ export async function render(app, route, store) {
           R("Yatırımcı", (f) => f.inv, "max", (v) => num(v, 0)),
           R("1A yatırımcı değişimi", (f) => f.ig, "max", (v) => pctCell(v, 1)),
           R("Yönetim ücreti", (f) => f.fee, "min", (v) => `%${num(v)}`),
+          R("Toplam gider oranı (yıllık)", (f) => f.tgo?.y ?? null, "min", (v) => (v == null ? "—" : `%${num(v)}`)),
         ])}
       </tbody></table></div>
-  </section>`}`;
+  </section>
+  <section class="card" id="cmpOverlap" hidden></section>`}`;
 
   app.querySelectorAll("[data-remove]").forEach((b) =>
     b.addEventListener("click", () => setCodes(codes.filter((c) => c !== b.dataset.remove))));
@@ -86,6 +89,7 @@ export async function render(app, route, store) {
     if (it) setCodes([...codes, it.dataset.add]);
   });
 
+  if (funds.length >= 2) overlapCard(app.querySelector("#cmpOverlap"), funds);
   if (funds.length >= 2) {
     const hists = await Promise.all(funds.map((f) => store.history(f.c)));
     const from = new Date(Date.parse(store.meta.lastDataDate) - 365 * 86400000).toISOString().slice(0, 10);
@@ -94,4 +98,31 @@ export async function render(app, route, store) {
       funds.map((f, i) => (hists[i] ? { name: f.c, ...rebase(hists[i].d, hists[i].p, start) } : null)).filter(Boolean),
       { base: 100, format: (v) => num(v, 0) });
   }
+}
+
+// Hisse çakışması (KAP): seçilen fon çiftlerinin ortak hisse payı ve hepsinde ortak hisseler
+async function overlapCard(el, funds) {
+  const H = await loadHoldings();
+  const have = funds.filter((f) => H?.maps.has(f.c));
+  if (!el || !el.isConnected || have.length < 2) return;
+  const common = [...H.maps.get(have[0].c).keys()].filter((k) => have.every((f) => H.maps.get(f.c).has(k)))
+    .map((k) => ({ k, w: have.map((f) => H.maps.get(f.c).get(k)) }))
+    .sort((a, b) => Math.min(...b.w) - Math.min(...a.w)).slice(0, 15);
+  const cell = (a, b) => {
+    if (a === b) return `<td class="dim">—</td>`;
+    const o = overlap(H, a.c, b.c);
+    const tone = o.w >= 50 ? "down" : o.w >= 25 ? "warn-text" : "";
+    return `<td class="${tone}" title="${o.n} ortak hisse">%${num(o.w, 1)}</td>`;
+  };
+  el.hidden = false;
+  el.innerHTML = `<div class="card-head"><h2>Hisse çakışması (KAP)</h2><span class="sub">Ortak hisselerde küçük ağırlıkların toplamı · %50 üstü kırmızı</span></div>
+    <div class="table-wrap"><table class="compact overlap">
+      <thead><tr><th></th>${have.map((f) => `<th scope="col" class="mono">${esc(f.c)}</th>`).join("")}</tr></thead>
+      <tbody>${have.map((a) => `<tr><th scope="row" class="left mono">${esc(a.c)}</th>${have.map((b) => cell(a, b)).join("")}</tr>`).join("")}</tbody>
+    </table></div>
+    ${common.length ? `<h3 class="mini-h">Hepsinde ortak hisseler</h3><div class="table-wrap"><table class="compact">
+      <thead><tr><th class="left">Hisse</th>${have.map((f) => `<th class="mono">${esc(f.c)}</th>`).join("")}</tr></thead>
+      <tbody>${common.map((x) => `<tr><td class="left"><a href="#/hisse?s=${encodeURIComponent(H.s[x.k][0])}">${esc(stockName(H, x.k))}</a></td>
+        ${x.w.map((w) => `<td>%${num(w, 2)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="dim">Seçilen fonların hepsinde ortak hisse yok.</p>`}
+    ${have.length < funds.length ? `<p class="dim small-note">${funds.filter((f) => !H.maps.has(f.c)).map((f) => esc(f.c)).join(", ")}: KAP hisse listesi yok (hisse taşımıyor ya da rapor henüz okunmadı).</p>` : ""}`;
 }

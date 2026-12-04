@@ -549,7 +549,7 @@ function reportPages(rep, ds, store, pos, snap) {
       ${rep.frozenCodes.length ? `<li>${esc(rep.frozenCodes.join(", "))} temerrüttedir (toplam ${tl(rep.frozenValue)}, fiyatı Midas'taki değerde sabit): listede görünür, ama portföy değeri, getiri, ağırlık, dağılım, katkı ve risk hesaplarına katılmaz.</li>` : ""}
       <li>Not sütunu TEFAS fonlarının TEFAS Quant derecesidir (A+ en iyi). Model satırları Güvenli, Dengeli, Atak fon modelleri ile BES Koruyucu, Dengeli ve Büyüme modelleridir.</li>
       <li>Kıyaslar: BIST 100, S&P 500 (TL), gram altın, dolar (Yahoo Finance); PPF ortalaması TEFAS para piyasası fonlarından; TÜFE TCMB/TÜİK verisinden.</li>
-      <li>Stopaj tahminidir: fonun alıştan bu yana kârı üzerinden (Analiz Panel ile aynı), hisse yoğun fonlarda %0, diğer fonlarda %17,5; portföy değerini etkilemez.</li></ul>`)}
+      <li>Stopaj tahminidir: fonun alıştan bu yana kârı üzerinden (Analiz Panel ile aynı), hisse yoğun fonlarda %0, diğer fonlarda %17,5 (bugün alınan payın oranı; 30.04.2024'e kadar alınmış paylarda %0, sonrasında kademeli olarak daha düşük oranlar geçerli olduğu için üst sınırdır); portföy değerini etkilemez.</li></ul>`)}
     ${foot(2)}
   </article>`;
 

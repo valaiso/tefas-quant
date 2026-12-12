@@ -390,19 +390,23 @@ function besCards(P, keys) {
   }).join("");
 }
 
-// Kıyas serisinin son n ayda birikimli getirisi (model geçmiş testinin noktalarından)
-const benchCum = (bt, key, months) => {
-  const s = bt?.series?.[key];
-  if (!s) return null;
-  const i0 = startIndex(bt.dates, months);
-  const a = s[i0], b = s[s.length - 1];
-  return a && b && bt.dates.length - 1 > i0 ? (b / a - 1) * 100 : null;
+// Kıyasın kurulum gününe kadarki son n ayda birikimli getirisi. Sepetteki fonların getirileri de o güne göredir;
+// modelin 2 aylık noktaları dönemi kaydırdığı için haftalık kıyas serisi kullanılır.
+const benchCum = (bench, key, months, formed) => {
+  const v = bench?.s?.[key]?.v;
+  if (!v) return null;
+  const past = bench.d.filter((d) => d <= formed);
+  if (past.length < 2) return null;
+  const i0 = startIndex(past, months);
+  const gap = (Date.parse(past[past.length - 1]) - Date.parse(past[i0])) / (30.44 * 86400000);
+  const a = v[i0], b = v[past.length - 1];
+  return a && b && Math.abs(gap - months) < 1 ? (b / a - 1) * 100 : null;
 };
 
 // Geçmiş testin uzunluğu (ay); test 5 yıldan kısaysa "5Y" düğmesinin adı "Tümü" olur
 const testMonths = (bt) => (Date.parse(bt.dates[bt.dates.length - 1]) - Date.parse(bt.dates[0])) / (30.44 * 86400000);
 
-function basketHtml(p, idp, m) {
+function basketHtml(p, idp, m, bench) {
   const bt = p.backtest;
   const months = p.history.map((h) => h.date);
   const ust = bt.available ? bt.stats : null;
@@ -429,27 +433,26 @@ function basketHtml(p, idp, m) {
     <div class="weight-bar">${bar}</div>
     <div class="table-wrap"><table class="model-table">
       <thead><tr><th class="left">Fon</th><th class="left">Şirket</th><th class="left">Varlık sınıfı</th><th>Ağırlık</th><th title="Model puanı (0-100)">Puan</th><th>Not</th>
-        <th title="Son 1 yılın getirisi">1 yıl</th><th title="Son 2 yılın birikimli getirisi">2 yıl</th><th title="Son 3 yılın birikimli getirisi">3 yıl</th>
-        <th title="12 aylık dönemlerin kaçında TÜFE'yi geçti">TÜFE'yi geçen 12A</th><th title="Son 1 yılda zirveden en büyük düşüş">Maks. düşüş (1 yıl)</th><th>Oynaklık</th><th class="left">Bugünkü durum</th></tr></thead>
+        <th title="Kurulum gününe kadarki 1 yılın getirisi">1 yıl</th><th title="Kurulum gününe kadarki 2 yılın birikimli getirisi">2 yıl</th><th title="Kurulum gününe kadarki 3 yılın birikimli getirisi">3 yıl</th>
+        <th title="12 aylık dönemlerin kaçında TÜFE'yi geçti">TÜFE'yi geçen 12A</th><th title="Son 1 yılda zirveden en büyük düşüş">Maks. düşüş (1 yıl)</th><th>Oynaklık</th></tr></thead>
       <tbody>${p.basket.map((b, i) => `<tr>
         <td class="left"><span class="mdl-swatch" style="background:${SLICE[i % SLICE.length]}"></span>${chip(b.c)}${tags(b)}
-          <span class="fund-name">${esc(b.n)}</span></td>
-        <td class="left dim">${esc(b.co || "—")}</td><td class="left dim">${esc(b.bk || b.k || "—")}</td><td><b class="weight">%${b.w}</b></td><td>${num(b.score, 0)}</td>
+          <span class="fund-name" title="${esc(b.n)}">${esc(b.n)}</span>${b.warn ? `<span class="warn-tag">⚠ ${esc(b.warn)}</span>` : ""}</td>
+        <td class="left dim wrap">${esc((b.co || "—").replace(/ A\.Ş\.$/, ""))}</td><td class="left dim wrap">${esc(b.bk || b.k || "—")}</td><td><b class="weight">%${b.w}</b></td><td>${num(b.score, 0)}</td>
         <td>${esc(b.gNow || b.g || "—")}</td>
         <td>${pct(b.r["1y"], 1)}</td><td>${pct(cum(b.r2, 2), 1)}</td><td>${pct(cum(b.r["3y"], 3), 1)}</td>
-        <td>%${num(b.realWin, 0)}</td><td class="down">${pct(b.mdd1 ?? b.mdd, 1)}</td><td>%${num(b.vol, 1)}</td>
-        <td class="left">${b.warn ? `<span class="warn-tag">${esc(b.warn)}</span>` : `<span class="dim">—</span>`}</td></tr>`).join("")}</tbody>
+        <td>%${num(b.realWin, 0)}</td><td class="down">${pct(b.mdd1 ?? b.mdd, 1)}</td><td>%${num(b.vol, 1)}</td></tr>`).join("")}</tbody>
       <tfoot>
         <tr class="is-self"><td class="left"><b>Sepet (ağırlıklı)</b></td><td></td><td></td><td><b>%100</b></td><td></td><td></td>
-          <td><b>${pct(w1, 1)}</b></td><td><b>${pct(w2, 1)}</b></td><td><b>${pct(w3, 1)}</b></td><td colspan="4"></td></tr>
+          <td><b>${pct(w1, 1)}</b></td><td><b>${pct(w2, 1)}</b></td><td><b>${pct(w3, 1)}</b></td><td colspan="3"></td></tr>
         <tr><td class="left dim">PPF ortalaması (yatırım fonu)</td><td></td><td></td><td></td><td></td><td></td>
-          <td>${pct(benchCum(bt, "ppf", 12), 1)}</td><td>${pct(benchCum(bt, "ppf", 24), 1)}</td><td>${pct(benchCum(bt, "ppf", 36), 1)}</td><td colspan="4"></td></tr>
+          <td>${pct(benchCum(bench, "ppf", 12, p.formed), 1)}</td><td>${pct(benchCum(bench, "ppf", 24, p.formed), 1)}</td><td>${pct(benchCum(bench, "ppf", 36, p.formed), 1)}</td><td colspan="3"></td></tr>
         <tr><td class="left dim">TÜFE</td><td></td><td></td><td></td><td></td><td></td>
-          <td>${pct(benchCum(bt, "tufe", 12), 1)}</td><td>${pct(benchCum(bt, "tufe", 24), 1)}</td><td>${pct(benchCum(bt, "tufe", 36), 1)}</td><td colspan="4"></td></tr>
+          <td>${pct(benchCum(bench, "tufe", 12, p.formed), 1)}</td><td>${pct(benchCum(bench, "tufe", 24, p.formed), 1)}</td><td>${pct(benchCum(bench, "tufe", 36, p.formed), 1)}</td><td colspan="3"></td></tr>
       </tfoot>
     </table></div>
     ${warnN ? `<div class="notice warn"><b>${warnN} fonda dönem içinde uyarı var.</b> Sepet 2 aylık dönem boyunca sabit kalır; uyarılar bir sonraki
-      kurulumda (${dateTR(m.nextRebalance)}) değerlendirilir.</div>` : ""}
+      kurulumda (${dateTR(m.nextRebalance)}) değerlendirilir.</div>` : `<p class="chart-note dim">Bugün sepetteki fonlarda uyarı yok.</p>`}
   </section>
 
   ${bt.available ? `<section class="card">
@@ -503,8 +506,8 @@ function bindBasket(body, p, idp, label, all = []) {
         color: color(k), dashed: k === "ppf" })), { base: 100, height: 320, format: (v) => num(v, 1) });
       body.querySelector(`#${idp}Range`).textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · dönem başı = 100 · günlük seri · 2 ayda bir yeniden kurulum (o gün bilinen veriyle, T+1 alış)`;
       body.querySelector(`#${idp}Stats`).innerHTML = `<thead><tr><th class="left">Sepet / varlık</th><th>Toplam</th><th>Yıllık</th><th>Maks. düşüş</th><th>Oynaklık</th>
-        <th>En kötü / en iyi ay</th><th>Pozitif ay</th><th>—</th></tr></thead>
-        <tbody>${lines.map(([k, v], i) => statRow(name(k), dailyStats(d, windowed(v, i0)), i === 0 ? "is-self" : "")).join("")}</tbody>`;
+        <th>En kötü / en iyi ay</th><th>Pozitif ay</th></tr></thead>
+        <tbody>${lines.map(([k, v], i) => statRow(name(k), dailyStats(d, windowed(v, i0)), i === 0 ? "is-self" : "", false)).join("")}</tbody>`;
       return true;
     };
     const draw = async () => {
@@ -515,8 +518,8 @@ function bindBasket(body, p, idp, label, all = []) {
         color: color(k), dashed: k === "ppf" || k === "universe" })), { base: 100, height: 320, format: (v) => num(v, 0) });
       body.querySelector(`#${idp}Range`).textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · dönem başı = 100 · 2 ayda bir yeniden kurulum (o gün bilinen veriyle, T+1 alış)`;
       body.querySelector(`#${idp}Stats`).innerHTML = `<thead><tr><th class="left">Sepet / varlık</th><th>Toplam</th><th>Yıllık</th><th>Maks. düşüş</th><th>Oynaklık</th>
-        <th>En kötü / en iyi dönem</th><th>Pozitif dönem</th><th>—</th></tr></thead>
-        <tbody>${keys.map((k, i) => statRow(name(k), windowStats(d, windowed(series[k], i0), null), i === 0 ? "is-self" : "")).join("")}</tbody>`;
+        <th>En kötü / en iyi dönem</th><th>Pozitif dönem</th></tr></thead>
+        <tbody>${keys.map((k, i) => statRow(name(k), windowStats(d, windowed(series[k], i0), null), i === 0 ? "is-self" : "", false)).join("")}</tbody>`;
     };
     body.querySelector(`#${idp}Period`).addEventListener("click", (e) => {
       const b = e.target.closest("button");
@@ -548,6 +551,7 @@ async function renderModel(body) {
     body.innerHTML = `<div class="card empty"><h3>BES modeli için yeterli geçmiş yok</h3><p>Model 2 yıllık fiyat geçmişi istiyor; emeklilik fonlarının geçmişi doldukça açılacak.</p></div>`;
     return;
   }
+  const bench = await benchData();
   const R = m.rules;
   const P = m.profiles || { dengeli: m.befas };
   const pkeys = Object.keys(P).filter((k) => P[k]);
@@ -556,7 +560,7 @@ async function renderModel(body) {
 
   body.innerHTML = `
   <div class="profile-cards" id="besProf">${besCards(P, pkeys)}</div>
-  ${B ? basketHtml(B, "bf", m) : `<div class="card empty"><h3>Bu model için yeterli fon yok</h3></div>`}
+  ${B ? basketHtml(B, "bf", m, bench) : `<div class="card empty"><h3>Bu model için yeterli fon yok</h3></div>`}
 
   ${comparatorHtml(loadCmp(), cacheFunds.funds.filter((f) => !f.ax))}
 

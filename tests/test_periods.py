@@ -1,0 +1,37 @@
+"""Dönem düğmeleri: seçilen dönem, aylık noktalarda da adına yakın uzunlukta ölçülür."""
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+import pandas as pd
+
+import tests  # noqa: F401
+
+JS = (Path(__file__).resolve().parent.parent / "assets/js/views/simulation.js").read_text(encoding="utf-8")
+CODE = re.search(r"export (function startIndex\(.*?\n\})", JS, re.S).group(1)
+
+
+@unittest.skipUnless(shutil.which("node"), "node yok")
+class StartIndex(unittest.TestCase):
+    def length(self, dates: list[str], months: int) -> float:
+        script = f"{CODE}\nconsole.log(startIndex({json.dumps(dates)}, {months}))"
+        i = int(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+        return (pd.Timestamp(dates[-1]) - pd.Timestamp(dates[i])).days / 30.44
+
+    def test_monthly_points(self):
+        # Her ayın ilk iş günü ve ortadan kesilen son ay: 1Y eskiden 11,3 ay, 1A yalnızca 10 gün ölçüyordu
+        first = [d.strftime("%Y-%m-%d") for d in pd.date_range("2022-12-01", "2026-12-01", freq="BMS")]
+        for last in ("2026-12-04", "2026-12-11", "2026-12-18", "2026-12-30"):
+            for months in (1, 3, 6, 12, 24, 36):
+                with self.subTest(son=last, ay=months):
+                    self.assertAlmostEqual(self.length([*first, last], months), months, delta=0.6)
+
+    def test_short_history_starts_at_the_first_point(self):
+        self.assertAlmostEqual(self.length(["2026-10-01", "2026-11-02", "2026-12-11"], 60), 2.33, places=1)
+
+
+if __name__ == "__main__":
+    unittest.main()

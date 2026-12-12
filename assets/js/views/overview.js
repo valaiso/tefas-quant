@@ -70,8 +70,8 @@ export function render(app, _route, store) {
 
   <section class="card">
     <div class="card-head"><h2>Genel ilk 15</h2><a class="btn btn-sm" href="#/siralama">Tümünü gör →</a></div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>#</th><th>Fon</th><th class="left">Kategori</th><th>Not</th><th>Skor</th><th>1 Ay</th><th>1 Yıl</th><th>Volatilite</th><th>Büyüklük</th></tr></thead>
+    <div class="table-wrap"><table class="top-funds">
+      <thead><tr><th>#</th><th class="left">Fon</th><th class="left">Kategori</th><th>Not</th><th>Skor</th><th>1 Ay</th><th>1 Yıl</th><th>Volatilite</th><th>Büyüklük</th></tr></thead>
       <tbody>${top.map((f, i) => `
         <tr class="row-link" data-href="#/fon/${encodeURIComponent(f.c)}">
           <td class="dim">${i + 1}</td>

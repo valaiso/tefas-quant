@@ -231,8 +231,8 @@ export async function render(app, _route, store) {
         <td class="left"><span class="mdl-swatch" style="background:${SLICE[i % SLICE.length]}"></span>${codeChip(b.c)}
           ${b.bank ? `<span class="bank-tag" title="${esc(b.fd || "")}: köklü kurucu (devlet / büyük özel banka)">KÖKLÜ</span>` : ""}
           ${b.cash ? `<span class="leg-tag" title="Güvenli sepetten gelen çapa fonu">ÇAPA</span>` : ""}
-          <span class="fund-name">${esc(nameOf(store, b))}</span></td>
-        <td class="left dim">${esc(b.k || "—")}</td>
+          <span class="fund-name" title="${esc(nameOf(store, b))}">${esc(nameOf(store, b))}</span>${b.warn ? `<span class="warn-tag">⚠ ${esc(b.warn)}</span>` : ""}</td>
+        <td class="left dim wrap">${esc(b.k || "—")}</td>
         <td><b class="weight">%${b.w}</b></td>
         <td>${num(b.score, 0)}</td>
         <td>${store.byCode.has(b.c) ? gradeBadge(store.byCode.get(b.c)) : (b.g ? esc(b.g) : "—")}</td>
@@ -242,7 +242,6 @@ export async function render(app, _route, store) {
         <td>%${num(b.win, 0)}</td>
         <td class="down">${pct(b.mdd, 1)}</td>
         <td>%${num(b.vol, 1)}</td>
-        <td class="left">${b.warn ? `<span class="warn-tag">${esc(b.warn)}</span>` : `<span class="dim">—</span>`}</td>
       </tr>`).join("");
     const ru = p.rules;
     const W = ru.weights;
@@ -267,20 +266,20 @@ export async function render(app, _route, store) {
         <thead><tr><th class="left">Fon</th><th class="left">Kategori</th><th>Ağırlık</th><th title="Profil puanı (0-100)">Puan</th><th>Not</th>
           <th title="Vergi (stopaj) sonrası yıllık">1Y net</th><th title="Vergi sonrası yıllık bileşik">2Y net</th><th title="Vergi sonrası yıllık bileşik">3Y net</th>
           <th>Stopaj</th><th>Yatırımcı</th><th title="Son 2 yılda 12 aylık dönemlerin kaçında PPF'yi geçti">PPF'yi geçen 12A</th>
-          <th>Maks. düşüş (2Y)</th><th>Oynaklık (1Y)</th><th class="left">Bugünkü durum</th></tr></thead>
+          <th>Maks. düşüş (2Y)</th><th>Oynaklık (1Y)</th></tr></thead>
         <tbody>${rows}</tbody>
         <tfoot>
           <tr class="is-self"><td class="left"><b>Sepet (ağırlıklı)</b></td><td></td><td><b>%100</b></td><td></td><td></td>
-            <td><b>${pct(p.portfolio.net_1y, 1)}</b></td><td><b>${pct(p.portfolio.net_2y, 1)}</b></td><td><b>${pct(p.portfolio.net_3y, 1)}</b></td><td colspan="6"></td></tr>
+            <td><b>${pct(p.portfolio.net_1y, 1)}</b></td><td><b>${pct(p.portfolio.net_2y, 1)}</b></td><td><b>${pct(p.portfolio.net_3y, 1)}</b></td><td colspan="5"></td></tr>
           <tr><td class="left dim">PPF ortalaması (vergi sonrası)</td><td></td><td></td><td></td><td></td>
-            <td>${pct(p.bench["1y"]?.ppfNet, 1)}</td><td>${pct(p.bench["2y"]?.ppfNet, 1)}</td><td>${pct(p.bench["3y"]?.ppfNet, 1)}</td><td colspan="6"></td></tr>
+            <td>${pct(p.bench["1y"]?.ppfNet, 1)}</td><td>${pct(p.bench["2y"]?.ppfNet, 1)}</td><td>${pct(p.bench["3y"]?.ppfNet, 1)}</td><td colspan="5"></td></tr>
           <tr><td class="left dim">TÜFE</td><td></td><td></td><td></td><td></td>
-            <td>${pct(p.bench["1y"]?.tufe, 1)}</td><td>${pct(p.bench["2y"]?.tufe, 1)}</td><td>${pct(p.bench["3y"]?.tufe, 1)}</td><td colspan="6"></td></tr>
+            <td>${pct(p.bench["1y"]?.tufe, 1)}</td><td>${pct(p.bench["2y"]?.tufe, 1)}</td><td>${pct(p.bench["3y"]?.tufe, 1)}</td><td colspan="5"></td></tr>
         </tfoot>
       </table></div>
       ${warnN ? `<div class="notice warn"><b>${warnN} fonda dönem içinde uyarı var.</b> Sepet ay boyunca sabit kalır; uyarılar bir sonraki
         kurulumda (${dateTR(m.nextRebalance)}) değerlendirilir. Getiri anomalisi ve kurucu uyarısı satış nedenidir; kuyruk riski ve sıcak para
-        yalnızca yeni alımı engeller, eldeki fonu sattırmaz.</div>` : ""}
+        yalnızca yeni alımı engeller, eldeki fonu sattırmaz.</div>` : `<p class="chart-note dim">Bugün sepetteki fonlarda uyarı yok.</p>`}
     </section>
 
     ${bt.available ? `<section class="card">

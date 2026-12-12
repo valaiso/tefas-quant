@@ -9,15 +9,15 @@ const COLORS = {
 const state = { qualified: false, cat: null, month: null, period: "all" };
 const PERIODS = [["1a", "1A", 1], ["3a", "3A", 3], ["6a", "6A", 6], ["1y", "1Y", 12], ["2y", "2Y", 24], ["3y", "3Y", 36], ["all", "Tümü", null]];
 
-/** Seçilen dönemin başlangıç noktası (aylık noktalar; son nokta bugün). */
+/** Seçilen dönemin başlangıç noktası: son günden o kadar ay geriye en yakın nokta (aylık noktalarda en çok ~2 hafta sapar). */
 export function startIndex(dates, months) {
   if (!months) return 0;
-  const end = new Date(dates[dates.length - 1]);
-  const from = new Date(end); from.setMonth(from.getMonth() - months);
-  const iso = from.toISOString().slice(0, 10);
-  let i = dates.findIndex((d) => d >= iso);
-  if (i < 0 || i >= dates.length - 1) i = dates.length - 2;  // en az bir aralık
-  return Math.max(0, i);
+  const from = new Date(dates[dates.length - 1]);
+  from.setMonth(from.getMonth() - months);
+  const gap = (d) => Math.abs(Date.parse(d) - from.getTime());
+  let i = 0;
+  for (let j = 1; j < dates.length; j++) if (gap(dates[j]) < gap(dates[i])) i = j;
+  return Math.max(0, Math.min(i, dates.length - 2));  // en az bir aralık
 }
 
 /** Seriyi i0'dan itibaren 100'e oranlar. */
@@ -86,7 +86,8 @@ async function load() {
   return cache;
 }
 
-export const statRow = (label, st, cls = "") => !st ? "" : `<tr class="${cls}">
+/** beat: "PPF'yi geçen ay" sütunu olan tablolarda true. */
+export const statRow = (label, st, cls = "", beat = true) => !st ? "" : `<tr class="${cls}">
   <td class="left">${label}</td>
   <td class="${st.total >= 0 ? "up" : "down"}"><b>${pct(st.total, 1)}</b></td>
   <td>${pct(st.cagr, 1)}</td>
@@ -94,7 +95,7 @@ export const statRow = (label, st, cls = "") => !st ? "" : `<tr class="${cls}">
   <td>${st.vol != null ? "%" + num(st.vol, 1) : "—"}</td>
   <td>${pct(st.worst, 1)} / ${pct(st.best, 1)}</td>
   <td>%${num(st.positive, 0)}</td>
-  <td>${st.beatPpf != null ? "%" + num(st.beatPpf, 0) : "—"}</td>
+  ${beat ? `<td>${st.beatPpf != null ? "%" + num(st.beatPpf, 0) : "—"}</td>` : ""}
 </tr>`;
 
 export async function render(app, _route, store) {
@@ -114,7 +115,7 @@ export async function render(app, _route, store) {
     <h2>A+ Sepeti Simülasyonu <span class="model-tag">Aylık yenilenir</span></h2>
     <p>${dateTR(sim.dates[0])} – ${dateTR(sim.dates[sim.dates.length - 1])}: her ay sonunda, o gün bilinen veriyle <b>A+ (GÜÇLÜ AL)</b> notu alan
       fonlardan eşit ağırlıklı bir sepet kuruldu, ertesi işlem günü fiyatından (T+1) alındı ve bir ay tutulup yenilendi. Başlangıç = 100.
-      Komisyon yok (TEFAS), stopaj hesaba katılmadı. Sıkı A+ kuralı 1 yıllık geçmiş istediği için simülasyon Kasım 2024'te başlıyor.</p>
+      Komisyon yok (TEFAS), stopaj hesaba katılmadı. Sıkı A+ kuralı 1 yıllık geçmiş istediği için simülasyon, fiyat verisinin başından yaklaşık 1 yıl sonra başlıyor.</p>
   </section>
 
   <div class="toolbar"><label class="switch"><input type="checkbox" id="simQ" ${state.qualified ? "checked" : ""}>

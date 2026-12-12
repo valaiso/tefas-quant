@@ -433,6 +433,13 @@ table.compare td.best { background: var(--up-soft); font-weight: 700; }
 .mdl-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: middle; }
 .model-table td .fund-name, .compact .fund-name { display: block; font-size: .76rem; color: var(--text-dim); max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .model-table .weight { font-size: 1rem; }
+/* Sepet tabloları 1280 px ekrana kaydırmadan sığar: başlıklar satır kırar, uyarı fon adının altında yazar */
+.model-table th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+.model-table th, .model-table td { padding-left: 6px; padding-right: 6px; }
+.model-table td .fund-name { max-width: 196px; white-space: normal; line-height: 1.3; }
+.model-table td.wrap { white-space: normal; min-width: 84px; max-width: 120px; line-height: 1.3; font-size: .82rem; }
+.model-table .warn-tag { display: table; margin-top: 4px; max-width: 210px; white-space: normal; border-radius: 8px; line-height: 1.35; }
+table.top-funds .fund-cell .name { max-width: 210px; }
 .model-table tfoot td { border-top: 1px solid var(--border); }
 .hold-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border: 1px solid var(--border); border-radius: 999px; font-size: .84rem; }
 .rule-list { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: .9rem; line-height: 1.5; }

@@ -26,14 +26,15 @@ const ORDER = ["guvenli", "dengeli", "atak"];
 const TONE = { guvenli: "safe", dengeli: "mid", atak: "risk" };
 const BLURB = {
   guvenli: "Para piyasası ve kısa vadeli borçlanma ağırlıklı; sepetin en az %60'ı köklü kurucuların (devlet / büyük özel banka) fonlarında. Amaç PPF'ye yakın getiriyi en düşük dalgalanma ve yönetici riskiyle almak.",
-  dengeli: "Sabit dilimler: %60 para piyasası (Güvenli sepetinin fonları), %20 altın, %20 yabancı hisse. Yılda bir (Aralık sonu) yeniden dengelenir; arada fon yalnızca uygunluğunu kaybederse değişir, ağırlıklar fiyatla serbestçe değişir. Az satış, az stopaj.",
-  atak: "Hisse, altın, teknoloji gibi oynak fonlar; sıçramaya dayalı ve aşırı yükselmiş fonlar alınmaz. Seçilen fon uygun kaldıkça satılmaz, sepet yılda bir (Aralık sonu) tam yenilenir. Kısa vadede değer kaybı yaşanabilir.",
+  dengeli: "Sabit dilimler: %60 para piyasası (Güvenli sepetinin fonları), %20 altın, %20 yabancı hisse. Yılda bir (Aralık sonu) yeniden dengelenir; arada fon yalnızca ciddi bir sorun çıkarsa değişir, ağırlıklar fiyatla serbestçe değişir. Az satış, az stopaj.",
+  atak: "Hisse, altın, teknoloji gibi oynak fonlar; sıçramaya dayalı ve aşırı yükselmiş fonlar alınmaz. Seçilen fon ciddi bir sorun çıkmadıkça ya da notu C / D'ye düşmedikçe satılmaz, sepet yılda bir (Aralık sonu) tam yenilenir. Kısa vadede değer kaybı yaşanabilir.",
 };
 const BEAT = {
   ppf_all: "1Y, 2Y ve 3Y'nin hepsinde PPF'yi geçmiş",
   ppf_near: "1Y, 2Y ve 3Y'nin hepsinde PPF'ye yakın (en fazla 2 puan altında)",
   ppf_3y: "3Y'de PPF'yi, 1Y ve 2Y'de TÜFE'yi geçmiş",
   tufe_all: "1Y, 2Y ve 3Y'nin hepsinde TÜFE'yi geçmiş (reel getiri pozitif)",
+  tufe_2of3: "1Y, 2Y ve 3Y'nin en az ikisinde TÜFE'yi geçmiş (reel getiri pozitif)",
 };
 const GLOSSARY = [
   ["PPF ortalaması", "Tüm para piyasası fonlarının eşit ağırlıklı günlük getiri endeksi. Faize yakın, en düşük riskli kıyas olarak kullanılır."],
@@ -48,7 +49,8 @@ const GLOSSARY = [
   ["Getiri anomalisi", "1 yıllık getirinin kategori ortancasından, kategorideki olağan yayılmanın 3 katından fazla sapması. Benzer fonlardan çok farklı kazanç olağandışı risk ya da fiyatlama işaretidir; skordan ceza keser."],
   ["Kuyruk riski", "En kötü %5'lik günlerin ortalama kaybı (CVaR) kategorinin en kötü %10'u içindeyse konur. Sert düşüş günlerinde ortalamadan çok kaybettiren fonlar."],
   ["Sıcak para", "Son 1 ayda fona giren net para, ay başındaki büyüklüğün %30'undan fazlaysa konur. Hızlı gelen para hızlı da çıkabilir; fiyat ve fon yapısını bozabilir."],
-  ["Kurucu riski", "Bir portföy şirketinin halka açık fonlarının en az %30'u (en az 3 fon) çökmüş, işleme kapanmış, alım-satımı donmuş ya da fiyatı durmuşsa o şirketin tüm fonları işaretlenir; skordan ceza keser ve not en fazla B olur."],
+  ["Kurucu riski", "Bir portföy şirketinin halka açık fonlarının en az %30'u (en az 3 fon) çökmüş, işleme kapanmış, alım-satımı donmuş ya da fiyatı durmuşsa o şirketin tüm fonları işaretlenir; skordan ceza keser ve not en fazla B olur. SPK'nın fonlarını kapattığı şirketlerde bu uyarı süresizdir."],
+  ["Kurucu erken uyarısı", "Köklü olmayan bir şirketin fonlarının belirgin bir bölümü 1 yılda kendi kategorisinin çok üstünde getiri yazdıysa konur ve 12 ay sürer. Notu değiştirmez; şirketin fonları o sürede modele alınmaz. Tek krizle sınandığı için kanıtı zayıftır."],
   ["Köklü kurucu", "Devlet bankaları ve büyük özel bankaların portföy şirketleri. Öncelik puanı alır ve sepetlerin belirli bir payını oluşturmak zorundadır."],
   ["Hariç tutulan kurucu", "Yönetici riski nedeniyle (ör. grup hisselerini şişiren, çarpanları aşırı fonlar) hiçbir sepete alınmayan portföy şirketi; elle belirlenir."],
   ["Sıçrama filtresi", "Getirinin büyük kısmı tek bir aydan, son 3 aydaki aşırı yükselişten ya da tek günlük büyük hareketten geliyorsa fon alınmaz."],
@@ -132,6 +134,9 @@ export async function render(app, _route, store) {
   app.innerHTML = `<div class="loading"><div class="spinner"></div><p>Model yükleniyor…</p></div>`;
   const m = await load();
   const R = m.rules;
+  const closed = Object.keys(store.meta.founderWarnings?.closed || {});
+  const early = Object.keys(store.meta.founderWarnings?.early || {}).filter((x) => !closed.includes(x));  // kapatılanlar ayrı satırda
+  const ew = store.meta.config.founderWarning;
   if (!m.profiles[state.profile]) state.profile = ORDER.find((k) => m.profiles[k]);
 
   app.innerHTML = `
@@ -140,10 +145,12 @@ export async function render(app, _route, store) {
     <p>Üç risk profili: <b>Güvenli</b> para piyasası fonlarından 2 fon; <b>Dengeli</b> sabit dilimler (%60 para piyasası, %20 altın, %20 yabancı hisse);
       <b>Atak</b> oynak fonlardan en az 3 fon. Fonlar TEFAS Quant notu ve risk bayrakları temiz, getirisi tek bir sıçramaya dayanmayan fonlar arasından seçilir;
       köklü kurucuların (devlet bankaları ve büyük özel bankaların portföy şirketleri) fonlarına öncelik verilir.</p>
-    <p><b>Güncelleme:</b> Güvenli her ayın son işlem gününde yeniden kurulur. Dengeli yılda bir (Aralık sonu) dengelenir; arada yalnızca uygunluğunu kaybeden fon değişir.
-      Atak her ay kontrol edilir; seçilen fon uygun kaldıkça tutulur, sepet yılda bir (Aralık sonu) tam yenilenir.
+    <p><b>Güncelleme:</b> Güvenli her ayın son işlem gününde yeniden kurulur. Dengeli yılda bir (Aralık sonu) dengelenir; arada fon yalnızca ciddi bir sorun çıkarsa değişir.
+      Atak her ay kontrol edilir; seçilen fon ciddi bir sorun çıkmadıkça ya da notu C / D'ye düşmedikçe tutulur, sepet yılda bir (Aralık sonu) tam yenilenir.
       Sonraki aylık kontrol <b>${dateTR(m.nextRebalance)}</b>${m.profiles.dengeli?.policy?.nextFull ? `, sonraki yıllık yenileme <b>${dateTR(m.profiles.dengeli.policy.nextFull)}</b>` : ""}.
       <span class="dim">Geçmiş test sonuçları vergi (stopaj) ve valör sonrasıdır; vergi öncesi değer yanında yazar.</span></p>
+    ${R.change ? `<p><b>Kural değişikliği:</b> seçim kuralları ${esc(R.change.label)} değişti. ${dateTR(R.change.from)} sepetleri aynen korundu, yeni kurallar onlardan devam ediyor.
+      <span class="dim">Daha eski aylar ve bu aylara ait getiriler bugünkü kurallarla yeniden hesaplandı; o gün yayımlanan sepetlerden farklı olabilir.</span></p>` : ""}
     <p class="dim">Son kurulum: ${dateTR(m.profiles[state.profile].formed)} · Veri: ${dateTR(m.asOf)}</p>
   </section>
 
@@ -155,7 +162,14 @@ export async function render(app, _route, store) {
     <ol class="rule-list">
       <li><b>Aday havuzu:</b> halka açık (nitelikli/özel değil), en az 3 yıl geçmiş, ≥${num(R.minAum / 1e6, 0)}m TL büyüklük, ≥${num(R.minInvestors, 0)} yatırımcı,
         fiyatı güncel; kurulum günündeki TEFAS Quant notu ${R.okGrades.join(" / ")} (C ve D alınmaz) ve o gün getiri anomalisi, kuyruk riski,
-        sıcak para ya da kurucu riski bayrağı yok.</li>
+        sıcak para ya da kurucu riski bayrağı yok; kurucusu erken uyarı listesinde değil.</li>
+      <li><b>Eldeki fonu satma:</b> almanın şartı ile elde tutmanın şartı farklıdır. Getiri anomalisi, kurucu riski ya da kurucu uyarısı, fiyatın durması,
+        büyüklüğün ${num(R.minAum / 1e6, 0)}m TL'nin ya da yatırımcının ${num(R.minInvestors, 0)}'in altına inmesi her profilde satış nedenidir.
+        Kategori içi sıralamaya dayanan işaretler ise tek başına satış nedeni sayılmaz: para piyasası fonlarında ve Dengeli'nin altın ve yabancı hisse
+        fonlarında C / D notu, kuyruk riski ve sıcak para; Güvenli ve Atak'ın diğer fonlarında kuyruk riski ve sıcak para (bu fonlarda C / D notu satış nedenidir).
+        <span class="dim">Neden: birbirine çok benzeyen fonlarda kötü not küçük bir farktan doğar, her satışta ise stopaj ödenir. Bu kural, köklü sınırının
+        her ay uygulanması ve Atak'ın enflasyon şartı birlikte, geçmiş testte (Kas 2023 – Eki 2026, %17,5 stopajla) yılda Güvenli'ye 1,1, Dengeli'ye 2,1,
+        Atak'a 6,5 puan ekledi; Dengeli ve Atak yine de ortalama para piyasası fonunun gerisinde kaldı.</span></li>
       <li><b>Vergi:</b> fon seçiminde getiriler o gün alınan payın stopajıyla karşılaştırılır (bugün çoğu fonda ve PPF kıyasında %${num(R.ppfStopaj * 100, 1)}, hisse yoğun fonlarda %0).
         Geçmiş testte her pay <b>alış tarihindeki</b> oranla vergilenir${R.stopajSchedule ? ` (${esc(R.stopajSchedule)})` : ""}; aynı fonun farklı tarihli payları ilk giren ilk çıkar (FIFO) sırasıyla satılır.
         Yönetim ücreti fon fiyatına zaten yansır; ayrıca düşük ücret puanda küçük avantaj sağlar.</li>
@@ -172,11 +186,16 @@ export async function render(app, _route, store) {
         olan fon alınmaz (Atak'ta ${num(m.profiles.atak?.rules?.maxCorr ?? R.maxCorr, 2)}; Güvenli hariç: düşük oynaklıklı fonlar faizle birlikte hareket eder).</li>
       <li><b>Yönetici riski:</b> Güvenli 2 fonla kurulur: %60 tek köklü fonda, kalan %40 tek diğer fonda. Atak'ın fonlarının en az %50'si köklü kurucularda,
         diğer kurucunun tek fonu en fazla %20. Dengeli'nin altın ve yabancı hisse dilimleri yalnızca köklü kurucuların fonlarından seçilir;
-        para piyasası dilimi Güvenli sepetinin fonlarıdır.
+        para piyasası dilimi Güvenli sepetinin fonlarıdır. Sınırlar her ay uygulanır: aday azsa artan pay sepetteki köklü fonlara, onların sınırı da dolarsa
+        Güvenli sepetinin köklü para piyasası fonuna gider; Dengeli'de satılan para piyasası fonunun yerine aynı türden (köklü yerine köklü) fon girer.
         <span class="dim">Para piyasası fonları birbirine çok benzer getirir; 5 fona yaymak getiriyi sulandırır, riski azaltmaz.</span> <span class="dim">Neden: Ekim 2026'da Pardus Portföy'ün para piyasası fonu dahil fonları
         tek seferde ~%99 değer kaybetti; kuruluş günü fon temiz görünüyordu.</span></li>
       ${R.excludedFounders?.length ? `<li><b>Hariç tutulan kurucular:</b> ${R.excludedFounders.map((x) => `<b>${esc(x.name)}</b> (${x.funds} fon): ${esc(x.why)}`).join("; ")}.
         Bu kurucuların hiçbir fonu, notu ne olursa olsun hiçbir profile alınmaz.</li>` : ""}
+      ${closed.length ? `<li><b>SPK'nın fonlarını kapattığı şirketler:</b> ${closed.map(esc).join(", ")}. Bu şirketlerin fonları hiçbir profile alınmaz; liste süresizdir.</li>` : ""}
+      ${ew ? `<li><b>Kurucu erken uyarısı:</b> köklü olmayan ve en az ${ew.min_funds} fonu olan bir şirketin fonlarının en az %${num(ew.min_share * 100, 0)}'i 1 yılda kategorisinin çok üstünde
+        getiri yazdıysa şirketin fonları ${ew.months} ay boyunca alınmaz, elde varsa satılır. ${early.length ? `Bugün kapatılanlar dışında uyarılı: ${early.map(esc).join(", ")}.` : "Bugün kapatılanlar dışında uyarılı şirket yok."}
+        <span class="dim">Kural 2026 krizinden sonra yazıldı: o krizde kapanan yedi şirketin beşini önceden işaretliyor, ama boşuna uyarı da veriyor. Kanıtı zayıftır.</span></li>` : ""}
       <li><b>Kategoriye göre puan:</b> ölçülerin ağırlığı fonun kategorisine göre kaydırılır: para piyasasında Sharpe ve düşüş yerine getiri ve ücret,
         borçlanmada düşüş yerine getiri, katılımda Sharpe yerine getiri, hisse ve değişkende TEFAS Quant skoru yerine Sharpe ve düşüş, kıymetli madenlerde
         getirinin yarısı yerine ücret. <span class="dim">Neden: kategori içi testte (Haz 2022 – Eki 2026) bu ölçüler o kategoride sonraki getiriyi öngörmedi
@@ -232,7 +251,7 @@ export async function render(app, _route, store) {
     <section class="card">
       <div class="card-head"><h2>${esc(p.label)} sepet</h2>
         <span class="sub">${dateTR(p.formed)} kuruldu · ${dateTR(p.entry)} alış · ${p.policy?.type === "sleeves"
-          ? `yılda bir dengeleme, sonraki ${dateTR(p.policy.nextFull)} (arada yalnızca uygunluğunu kaybeden fon değişir)`
+          ? `yılda bir dengeleme, sonraki ${dateTR(p.policy.nextFull)} (arada fon yalnızca ciddi bir sorun çıkarsa değişir)`
           : p.policy?.type === "hold" ? `her ay kontrol (${dateTR(m.nextRebalance)}), tam yenileme ${dateTR(p.policy.nextFull)}`
           : `sonraki yenileme ${dateTR(m.nextRebalance)}`}</span></div>
       <p class="dim">${esc(BLURB[key])}</p>
@@ -260,7 +279,8 @@ export async function render(app, _route, store) {
         </tfoot>
       </table></div>
       ${warnN ? `<div class="notice warn"><b>${warnN} fonda dönem içinde uyarı var.</b> Sepet ay boyunca sabit kalır; uyarılar bir sonraki
-        kurulumda (${dateTR(m.nextRebalance)}) değerlendirilir ve bayraklı fon o zaman sepete alınmaz.</div>` : ""}
+        kurulumda (${dateTR(m.nextRebalance)}) değerlendirilir. Getiri anomalisi ve kurucu uyarısı satış nedenidir; kuyruk riski ve sıcak para
+        yalnızca yeni alımı engeller, eldeki fonu sattırmaz.</div>` : ""}
     </section>
 
     ${bt.available ? `<section class="card">
@@ -312,8 +332,8 @@ export async function render(app, _route, store) {
         <li><b>Dilimler:</b> ${p.policy.sleeves.map((s) => `${esc(s.label)} %${s.w}`).join(" · ")}.</li>
         <li><b>Dilim fonu:</b> altında köklü kurucuların ortak aday havuzundaki en düşük ücretli fonu (eşitse büyük olan), yabancı hissede en büyüğü;
           para piyasası dilimi o günkü Güvenli sepetinin fonları.</li>
-        <li><b>Dengeleme:</b> yılda bir, Aralık sonu kurulum (Ocak başı alış). Arada ağırlıklar fiyatla serbestçe değişir; yalnızca ortak aday havuzundan
-          çıkan (notu C/D'ye düşen, bayrak alan, küçülen) fon aynı dilimin yeni fonuyla değiştirilir.
+        <li><b>Dengeleme:</b> yılda bir, Aralık sonu kurulum (Ocak başı alış). Arada ağırlıklar fiyatla serbestçe değişir; yalnızca ortak kurallardaki
+          "Eldeki fonu satma" maddesine takılan fon aynı dilimin yeni fonuyla değiştirilir.
           <span class="dim">Neden: gerçekçi testte aylık fon değişimi stopaj ve valörle vergi öncesi kazancı aştı; sabit dilimler 12 farklı dengeleme ayının
           hepsinde daha iyi sonuç verdi.</span></li>` : `
         <li><b>Oynaklık (1Y):</b> %${num(ru.vol[0] * 100, 0)} – %${num(ru.vol[1] * 100, 0)} · <b>Azami düşüş (2Y):</b> en fazla ${pct(ru.mdd * 100, 0)}
@@ -323,8 +343,8 @@ export async function render(app, _route, store) {
         <li><b>Kategori sınırı:</b> aynı kategoriden en fazla ${ru.perCat} fon.</li>
         ${ru.trend ? `<li><b>Trend kapısı:</b> fiyatı 200 günlük ortalamasının altında olan ya da son 6 ayda PPF'nin gerisinde kalan fon alınmaz
           (zaman serisi momentumu; Moskowitz, Ooi ve Pedersen 2012). Vergi sonrası testte Dengeli ve Atak'ı dönemin iki yarısında da iyileştirdi.</li>` : ""}
-        ${p.policy?.type === "hold" ? `<li><b>Tut kuralı:</b> sepet her ay yeniden seçilir ama sepetteki riskli fon ortak aday havuzunda kaldıkça satılmaz;
-          yalnızca havuzdan çıkan fonun yerine yeni sepetin fonu girer. Az aday çıkan ayda eklenen PPF park fonu tutulmaz. Sepet yılda bir (Aralık sonu) tam yenilenir.
+        ${p.policy?.type === "hold" ? `<li><b>Tut kuralı:</b> sepet her ay yeniden seçilir ama sepetteki fon ortak kurallardaki "Eldeki fonu satma" maddesine takılmadıkça satılmaz;
+          yalnızca satılan fonun yerine yeni sepetin fonu girer. Az aday çıkan ayda eklenen PPF park fonu tutulmaz. Sepet yılda bir (Aralık sonu) tam yenilenir.
           <span class="dim">Neden: her satışta stopaj ödenir ve fonlar arası zarar mahsubu yoktur. Sonuç yenileme ayına bağlıdır; aralık "Bu sonuç ne kadar sağlam?" kutusunda.</span></li>` : ""}`}
       </ul>
     </section>`;
@@ -368,7 +388,7 @@ export async function render(app, _route, store) {
         lineChart(chartEl, lineKeys.map((k) => ({ name: nameOf2(k), d, v: W[k], color: colorOf(k), dashed: DASHED.has(k) })),
           { base: 100, height: 300, format: (v) => num(v, 0) });
         app.querySelector("#mdlRange").textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · dönem başı = 100 · aylık noktalar · açıklamadaki adlara basarak çizgileri aç / kapat`
-          + (pfv ? ` · gerçek portföy kaydı ${dateTR(pfData.dates[0])} tarihinde başladı; çizgi o gün ${p.label} modelinin seviyesinden başlar ve yalnızca bu tarayıcıda (Analiz hesabın) görünür. Günlük karşılaştırma: Model Simülasyonu` : "");
+          + (pfv ? ` · gerçek portföy kaydı ${dateTR(pfData.dates[0])} tarihinde başladı; çizgi o gün ${p.label} modelinin seviyesinden başlar ve yalnızca bu tarayıcıda (Analiz hesabın) görünür. Günlük karşılaştırma: Portföyüm ve Modeller sayfası` : "");
         // Getiri ayrımı (stopaj öncesi): fon seçimi = model / aynı kategorilerin ortancası, varlık dağılımı = ortanca / PPF
         const tM = total(W.model || []), tP = W.peer ? total(W.peer) : null, tF = W.ppf ? total(W.ppf) : null, tN = W.modelNet ? total(W.modelNet) : null;
         const rel = (a, b) => (a == null || b == null ? null : ((1 + a) / (1 + b) - 1) * 100);
@@ -403,7 +423,8 @@ export async function render(app, _route, store) {
     if (months.length) {
       const drawHoldings = () => {
         const h = p.history.find((x) => x.date === state.month[key]);
-        app.querySelector("#mdlHoldings").innerHTML = `<p class="dim">${dateTR(h.date)} sonunda kurulan ${h.items.length} fonluk sepet (havuz: ${h.pool} fon).</p>
+        app.querySelector("#mdlHoldings").innerHTML = `<p class="dim">${dateTR(h.date)} sonunda kurulan ${h.items.length} fonluk sepet (havuz: ${h.pool} fon).
+          ${R.change && h.date < R.change.from.slice(0, 7) ? "Bugünkü kurallarla yeniden hesaplandı; o gün yayımlanan sepetten farklı olabilir." : ""}</p>
           <div class="chip-cloud">${h.items.map(([c, w]) => `<span class="hold-chip">${store.byCode.has(c) ? codeChip(c) : `<span class="code-chip muted-chip" title="Bugün derecelendirilmiyor">${esc(c)}</span>`}<b>%${w}</b></span>`).join("")}</div>`;
       };
       app.querySelector("#mdlMonth").addEventListener("change", (e) => { state.month[key] = e.target.value; drawHoldings(); });

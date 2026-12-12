@@ -111,7 +111,7 @@ export async function render(app, _route, store) {
 
   app.innerHTML = `
   <section class="method-intro card">
-    <h2>Portföy Simülasyonu <span class="model-tag">Aylık A+ sepeti</span></h2>
+    <h2>A+ Sepeti Simülasyonu <span class="model-tag">Aylık yenilenir</span></h2>
     <p>${dateTR(sim.dates[0])} – ${dateTR(sim.dates[sim.dates.length - 1])}: her ay sonunda, o gün bilinen veriyle <b>A+ (GÜÇLÜ AL)</b> notu alan
       fonlardan eşit ağırlıklı bir sepet kuruldu, ertesi işlem günü fiyatından (T+1) alındı ve bir ay tutulup yenilendi. Başlangıç = 100.
       Komisyon yok (TEFAS), stopaj hesaba katılmadı. Sıkı A+ kuralı 1 yıllık geçmiş istediği için simülasyon Kasım 2024'te başlıyor.</p>

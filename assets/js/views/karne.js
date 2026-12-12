@@ -90,7 +90,7 @@ export async function render(app, _route, _store) {
   </section>
   <section class="card">
     <div class="card-head"><h2>12 ay sonra üst çeyrekte kalma, başlangıç ayına göre</h2><span class="sub">Kesikli çizgi: rastgele beklenti %25</span></div>
-    <div id="kChart" class="chart-box"></div>
+    <div id="kChart" class="chart"></div>
   </section>
   <section class="card">
     <div class="card-head"><h2>12 ay sonra not dağılımı</h2><span class="sub">Satır: o ayın notu · sütun: 12 ay sonraki not (%)</span></div>

@@ -1,5 +1,7 @@
 // Görünümler arası paylaşılan küçük parçalar
 
+import { esc, num } from "../util.js";
+
 const QKEY = "tq-include-qualified";
 
 export function includeQualified() {
@@ -23,6 +25,33 @@ export function bindQualified(root, onChange) {
       localStorage.setItem(QKEY, e.target.checked ? "1" : "0");
     } catch { /* özel pencere */ }
     onChange();
+  });
+}
+
+let gradeCheck = null;
+
+/** Notun kazananı göstermediği kategorilerde (Hisse Senedi, Karma) okuyucuya düşülen not; diğerlerinde boş. */
+export async function gradeCheckNote(cat) {
+  if (!gradeCheck) {
+    gradeCheck = fetch(`data/grade_check.json?v=${Date.now().toString(36).slice(0, -3)}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  }
+  const x = (await gradeCheck)[cat];
+  if (!x) return "";
+  return `<div class="notice warn">⚖ <b>${esc(cat)} kategorisinde not kazananı göstermez.</b> Son ${num(x.months, 0)} ayda A+ ya da A alan fonların
+    yalnızca %${num(x.top.hit, 0)} kadarı 12 ay sonra kategori ortancasını geçti; yazı tura %50'dir. C ve D alanlarda oran %${num(x.low.hit, 0)}:
+    not burada daha çok zayıf fonları elemeye yarar, en iyi fonu seçmeye değil.</div>`;
+}
+
+/** Sıralanabilir başlıklar: th içindeki düğme fareyle ve klavyeyle çalışır; yön ekran okuyucuya aria-sort ile söylenir. */
+export function bindSort(root, onSort) {
+  root.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => onSort(th.dataset.key)));
+}
+
+export function showSort(root, key, dir) {
+  root.querySelectorAll("th.sortable").forEach((th) => {
+    const on = th.dataset.key === key;
+    th.setAttribute("aria-sort", on ? (dir < 0 ? "descending" : "ascending") : "none");
+    th.querySelector(".sort-ind").textContent = on ? (dir < 0 ? " ↓" : " ↑") : "";
   });
 }
 

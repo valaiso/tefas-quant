@@ -4,6 +4,7 @@ import { startIndex, windowed, windowStats, statRow, dailyStats } from "./simula
 import { loadModelReport } from "./modelreport.js";
 import { besHistory, benchData, basketSeries, rebaseFrom, weeklyStats } from "../portfolio.js";
 import * as fund from "./fund.js";
+import { bindSort, showSort } from "./common.js";
 
 const PAGE = 50;
 const TEFAS = (c) => `https://www.tefas.gov.tr/FonAnaliz.aspx?FonKod=${encodeURIComponent(c)}`;
@@ -140,7 +141,7 @@ function renderRanking(body, funds) {
   <section class="card">
     <div class="card-head"><h2 id="bcount">—</h2><span class="sub">Kod TEFAS sayfasını açar · BEFAS: her şirketten alınabilir · ŞİRKET İÇİ: yalnızca kendi şirketinin sözleşmesiyle · DK / OKS / GRUP: serbestçe seçilemez</span></div>
     <div class="table-wrap"><table class="ranking bes-table">
-      <thead><tr>${COLUMNS.map((c) => `<th class="sortable ${c.left ? "left" : ""}" data-key="${c.key}">${c.label}<span class="sort-ind"></span></th>`).join("")}</tr></thead>
+      <thead><tr>${COLUMNS.map((c) => `<th scope="col" class="sortable ${c.left ? "left" : ""}" data-key="${c.key}"><button type="button" class="th-btn">${c.label}<span class="sort-ind" aria-hidden="true"></span></button></th>`).join("")}</tr></thead>
       <tbody id="bbody"></tbody>
     </table></div>
     <div class="pagination" id="bpager"></div>
@@ -182,9 +183,7 @@ function renderRanking(body, funds) {
         <td>${pctCell(f.r["1a"])}</td><td>${pctCell(f.r["1y"])}</td><td>${pctCell(f.r["3y"])}</td><td>${pctCell(f.r["5y"])}</td>
         <td>%${num(f.m.vol, 1)}</td><td>${num(f.inv, 0)}</td><td>${money(f.aum)}</td>
       </tr>`).join("") || `<tr><td colspan="${COLUMNS.length}" class="empty">Filtreye uyan fon yok</td></tr>`;
-    body.querySelectorAll("th.sortable").forEach((th) => {
-      th.querySelector(".sort-ind").textContent = th.dataset.key === state.sort ? (state.dir < 0 ? " ↓" : " ↑") : "";
-    });
+    showSort(body, state.sort, state.dir);
     body.querySelector("#bpager").innerHTML = `<span class="dim">Sayfa ${state.page + 1} / ${pages}</span>
       <div class="pagination-controls">
         <button class="btn btn-sm" data-page="-1" ${state.page === 0 ? "disabled" : ""}>← Önceki</button>
@@ -205,12 +204,11 @@ function renderRanking(body, funds) {
     state.page = 0;
     draw();
   });
-  body.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => {
-    const key = th.dataset.key;
+  bindSort(body, (key) => {
     state.dir = state.sort === key ? -state.dir : (["rk", "c", "co", "k", "vol"].includes(key) ? 1 : -1);
     state.sort = key;
     draw();
-  }));
+  });
   on("#bpager", "click", (e) => {
     const b = e.target.closest("[data-page]");
     if (b) { state.page += +b.dataset.page; draw(); }

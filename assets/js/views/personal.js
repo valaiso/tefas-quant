@@ -1,4 +1,4 @@
-// Kişisel portföy: Analiz'deki gerçek portföy (Model Simülasyonu sayfası ve A4 Portföy Raporu).
+// Kişisel portföy: Analiz'deki gerçek portföy (Portföyüm ve Modeller sayfası ve A4 Portföy Raporu).
 //
 // Portföy herkese açık siteye hiç yazılmaz. Sayfa açıldığında tarayıcıda okunur:
 //   1. Analiz hesabı: aynı kökende (valaiso.github.io) Analiz'in Supabase oturumu paylaşılır,
@@ -251,7 +251,7 @@ async function loadAll(app) {
   return { ps, snap, pos };
 }
 
-// ------------------------------------------------------------------ Model Simülasyonu (gerçek portföy + modeller)
+// ------------------------------------------------------------------ Portföyüm ve Modeller (gerçek portföy + modeller)
 const WINDOWS = [["1h", "1 Hafta", { days: 7 }], ["1a", "1 Ay", { months: 1 }], ["3a", "3 Ay", { months: 3 }], ["6a", "6 Ay", { months: 6 }],
   ["1y", "1 Yıl", { months: 12 }], ["3y", "3 Yıl", { months: 36 }], ["bas", "Başından Beri", null]];
 const st = { win: "bas" };
@@ -265,7 +265,7 @@ async function renderCompare(app) {
   const end = ds.dates[ds.dates.length - 1];
   app.innerHTML = `
   <section class="method-intro card">
-    <h2>Model Simülasyonu <span class="model-tag">PORTFÖY · MODELLER</span></h2>
+    <h2>Portföyüm ve Modeller <span class="model-tag">KARŞILAŞTIRMA</span></h2>
     <p>Gerçek portföyün (Analiz'in günlük değer kaydından, para giriş ve çıkışlarından arındırılmış) Güvenli, Dengeli, Atak fon modelleri,
       BES Koruyucu, Dengeli, Büyüme modelleri ve PPF, TÜFE, altın, dolar, S&P 500 ile aynı günlerde karşılaştırılır.
       Portföy kaydı <b>${dateTR(ds.pfirst)}</b> tarihinde başladı (${ds.pdays} kayıtlı gün); bu tarihten önce portföy için veri yoktur,
@@ -636,7 +636,7 @@ async function renderReport(app, store, route) {
   <div class="rp-toolbar no-print">
     <div><h2>Kişisel portföy raporu</h2>
       <p class="dim">Analiz'in aylık portföy raporu + TEFAS Quant model portföyleri · PDF için yazdırma penceresinde "PDF olarak kaydet"</p></div>
-    <div class="rp-actions"><a class="btn" href="#/portfoykarsilastir">← Model Simülasyonu</a>
+    <div class="rp-actions"><a class="btn" href="#/portfoykarsilastir">← Portföyüm ve Modeller</a>
       <select id="prMonth" aria-label="Rapor ayı">${months.map((mo) => `<option value="${mo}" ${mo === month ? "selected" : ""}>${PR.monthLabel(mo)}</option>`).join("")}</select>
       <button class="btn btn-primary" id="prPrint" type="button">⤓ PDF olarak indir</button></div>
   </div>

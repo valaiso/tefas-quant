@@ -651,8 +651,12 @@ def grade_changes(conn: sqlite3.Connection, weeks: int = 8) -> dict:
 
 
 def run(conn: sqlite3.Connection) -> dict:
+    from . import founders  # founders bu modülü kullanır; döngüsel içe aktarma olmasın
+
     panel = load_panel(conn)
     funds = load_funds(conn)
+    last_day = panel["price"].index[-1]
+    panel["early_warnings"] = founders.early_warnings(panel["price"], funds)  # model.run da bunu kullanır
     metrics, excluded, rf = compute_metrics(panel, funds)
 
     # Süreklilik: önceki tamamlanmış ay sonlarındaki temel notlar (o günün verisiyle;
@@ -663,7 +667,8 @@ def run(conn: sqlite3.Connection) -> dict:
     prev = [base_grades_at(panel, funds_pit, i) for i in ends[-config.STRONG_BUY["streak_months"]:]]
 
     risky = founder_risk(funds, metrics.index, excluded)
-    flag = funds["founder"].reindex(metrics.index).isin(risky)
+    founder = funds["founder"].reindex(metrics.index)
+    flag = founder.isin(risky) | founders.closed_flag(founder, last_day)  # kapatılan şirketin uyarısı süresizdir
     scored = score_funds(metrics, founder_flag=flag, prev_grades=prev, qualified=funds["qualified"],
                          concentration=kap.recent(conn, config.CONCENTRATION["max_age_days"]))
     scored = scored.join(funds[["name", "qualified", "category_src", "founder"]], how="left")
@@ -688,6 +693,7 @@ def run(conn: sqlite3.Connection) -> dict:
         "excluded": excluded,
         "risk_free": rf,
         "founder_risk": risky,
+        "founder_warnings": founders.current(panel["early_warnings"], last_day),
         "private_skipped": metrics.attrs["private_skipped"],
         "splits": panel["splits"],
         "panel": panel,

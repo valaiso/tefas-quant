@@ -111,7 +111,8 @@ export async function render(app, _route, store) {
     const head = [["cat", "Kategori"], ["mean", "A+ ortalama"], ["catMean", "Kategori kıyası"], ["excessMean", "Fark"],
       ["median", "A+ medyan"], ["hit", "Kategoriyi geçme"], ["n", "Gözlem"]];
     app.querySelector("#catTable").innerHTML = `
-      <thead><tr>${head.map(([k, l], i) => `<th class="${i === 0 ? "left" : "sortable"}" data-k="${k}">${l}${k === state.sort ? " ↓" : ""}</th>`).join("")}</tr></thead>
+      <thead><tr>${head.map(([k, l], i) => i === 0 ? `<th scope="col" class="left">${l}</th>`
+        : `<th scope="col" class="sortable" data-k="${k}" aria-sort="${k === state.sort ? "descending" : "none"}"><button type="button" class="th-btn">${l}<span aria-hidden="true">${k === state.sort ? " ↓" : ""}</span></button></th>`).join("")}</tr></thead>
       <tbody>${rows.map(([cat, v]) => `<tr>
         <td class="left"><a href="#/siralama?k=${encodeURIComponent(cat)}">${esc(cat)}</a></td>
         <td class="${vsCls(v.excessMean)}">${pct(v.mean, 1)}</td><td class="dim">${pct(v.catMean, 1)}</td>
@@ -121,6 +122,7 @@ export async function render(app, _route, store) {
     app.querySelectorAll("#catTable th.sortable").forEach((th) => th.addEventListener("click", () => {
       state.sort = th.dataset.k;
       drawCats();
+      app.querySelector(`#catTable th[data-k="${state.sort}"] .th-btn`)?.focus();  // tablo yeniden çizildi, klavye odağı kaybolmasın
     }));
   };
 

@@ -117,6 +117,7 @@ def _weekly(series: pd.Series) -> pd.Series:
 
 def write_backtest(bt: dict, out_dir: Path = ROOT / "dist") -> None:
     _write(out_dir / "data" / "backtest.json", bt)
+    _write(out_dir / "data" / "grade_check.json", bt.get("gradeCheck", {}))  # sıralama ve fon sayfası için küçük dosya
 
 
 def write_json(path: Path, value) -> None:
@@ -263,6 +264,7 @@ def build(result: dict, out_dir: Path = ROOT / "dist") -> dict:
         "privateSkipped": result["private_skipped"],
         "splits": result["splits"],
         "founderRisk": result.get("founder_risk", {}),
+        "founderWarnings": result.get("founder_warnings", {"closed": {}, "early": {}}),
         "config": {
             "model": config.MODEL_VERSION,
             "historyYears": config.HISTORY_YEARS,
@@ -282,6 +284,7 @@ def build(result: dict, out_dir: Path = ROOT / "dist") -> dict:
             "ratingMode": config.RATING_MODE,
             "strongBuy": config.STRONG_BUY,
             "founderRisk": config.FOUNDER_RISK,
+            "founderWarning": config.FOUNDER_WARNING,
             "concentration": config.CONCENTRATION,
             "riskFlags": config.RISK_FLAGS,
         },

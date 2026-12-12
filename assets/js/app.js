@@ -25,10 +25,10 @@ const VIEWS = {
   siralama: { mod: ranking, title: "Fon Sıralaması", eyebrow: "KATEGORİ İÇİ DERECELENDİRME" },
   bes: { mod: bes, title: "BES Fonları", eyebrow: "BİREYSEL EMEKLİLİK FONLARI" },
   fon: { mod: fund, title: "Fon Detayı", eyebrow: "FON ANALİZİ", nav: "genel" },
-  karsilastir: { mod: compare, title: "Karşılaştır", eyebrow: "FON KIYASLAMA" },
+  karsilastir: { mod: compare, title: "Fon Karşılaştırma", eyebrow: "FON KIYASLAMA" },
   backtest: { mod: backtest, title: "Quant / Backtest", eyebrow: "GEÇMİŞ A+ PERFORMANSI" },
-  simulasyon: { mod: simulation, title: "Portföy Simülasyonu", eyebrow: "AYLIK A+ SEPETİ" },
-  portfoykarsilastir: { mod: personal, title: "Model Simülasyonu", eyebrow: "PORTFÖY · MODELLER · KIYASLAR" },
+  simulasyon: { mod: simulation, title: "A+ Sepeti Simülasyonu", eyebrow: "AYLIK A+ SEPETİ" },
+  portfoykarsilastir: { mod: personal, title: "Portföyüm ve Modeller", eyebrow: "PORTFÖY · MODELLER · KIYASLAR" },
   portfoyrapor: { mod: personal, title: "Portföy Raporu", eyebrow: "KİŞİSEL PORTFÖY RAPORU", nav: "portfoykarsilastir" },
   model: { mod: model, title: "Model Portföyler", eyebrow: "GÜVENLİ · DENGELİ · ATAK" },
   rapor: { mod: report, title: "Fon Akış Raporu", eyebrow: "HAFTALIK · AYLIK AKIŞ" },
@@ -82,24 +82,39 @@ function parseRoute() {
   return { view: VIEWS[view] ? view : "genel", arg: arg ? decodeURIComponent(arg) : null, params: new URLSearchParams(query) };
 }
 
+let shownPage = null;  // son gösterilen sayfa; yalnızca filtre ya da seçim değişince odak yerinde kalır
+
 async function render() {
   const route = parseRoute();
   const def = VIEWS[route.view];
+  const isFund = route.view === "fon" && route.arg;
+  const page = `${route.view}/${isFund || route.view === "bes" ? route.arg || "" : ""}`;
   document.querySelectorAll(".tab, .more-item").forEach((t) =>
     t.setAttribute("aria-current", t.dataset.view === (def.nav || route.view) ? "page" : "false"));
   document.getElementById("moreBtn")?.setAttribute("aria-current",
     document.querySelector(`.tab[data-more][data-view="${def.nav || route.view}"]`) ? "page" : "false");
-  document.getElementById("pageTitle").textContent = def.title;
+  const heading = document.getElementById("pageTitle");
+  heading.textContent = def.title;
+  // Sekme ve tarayıcı geçmişinde sayfa ayırt edilsin
+  document.title = `${isFund || (route.view === "bes" && route.arg) ? `${route.arg} · ` : ""}${def.title} · TEFAS Quant`;
   document.getElementById("pageEyebrow").textContent = def.eyebrow;
   try {
     await def.mod.render(app, route, store);
-    if (route.view === "fon" && route.arg) document.getElementById("pageTitle").textContent = route.arg;
+    if (isFund) heading.textContent = route.arg;
   } catch (err) {
     console.error(err);
     app.innerHTML = `<div class="card empty"><h3>Sayfa açılamadı</h3><p>${esc(err.message)}</p></div>`;
   }
+  if (page !== shownPage) {
+    // Yeni sayfada klavye ve ekran okuyucu başlıktan başlar (ilk açılışta tarayıcının odağına dokunulmaz)
+    if (shownPage !== null) heading.focus({ preventScroll: true });
+    shownPage = page;
+  }
   window.scrollTo({ top: 0 });
 }
+
+// "İçeriğe geç": adresin # bölümü sayfa yolu olarak kullanıldığı için bağlantı yerine odak taşınır
+document.getElementById("skipLink")?.addEventListener("click", (e) => { e.preventDefault(); app.focus(); });
 
 // ----------------------------------------------------------------- tema
 const THEME_KEY = "tq-theme";

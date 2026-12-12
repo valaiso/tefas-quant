@@ -6,7 +6,8 @@ Hata (errors): yayın durdurulur (çıkış kodu 1), eski site yerinde kalır.
 Uyarı (warnings): yayın sürer; sitedeki ↻ düğmesi ve dist/data/checks.json gösterir.
 Denetimler: dosyalar okunuyor mu, NaN / Infinity / boş alan, skor 0–100, not / sinyal geçerli mi, fon kodları tekil mi,
 son fiyat günü taze mi, olağan dışı günlük getiri, fon sayısı makul mü, model sepetlerinde ağırlık toplamı 100 mü,
-sepetteki fonlar sıralamada var mı, günlük ve aylık seriler sıralı mı.
+sepetteki fonlar sıralamada var mı, günlük ve aylık seriler sıralı mı, TÜFE eksiksiz ve güncel mi, fiyat geçmişi yeterince
+uzun ve kesintisiz mi, sepetler köklü kurucu sınırlarına uyuyor mu, fonları kapatılan şirketler AL almış mı.
 """
 from __future__ import annotations
 
@@ -34,6 +35,78 @@ def _bad_numbers(obj, path="", out=None, limit=20):
     elif isinstance(obj, list):
         for i, v in enumerate(obj[:5000]):
             _bad_numbers(v, f"{path}[{i}]", out, limit)
+    return out
+
+
+MIN_HISTORY_YEARS = 3.2    # 3 yıllık getiri (756 işlem günü) ölçülemezse modeller farklı kuralla kurulur
+WARN_HISTORY_YEARS = 4.8   # skorlar ve testler 5 yıllık pencereye göre
+MAX_GAP_DAYS = 21          # haftalık noktalar arası; en uzun bayram tatilinde 14 gün
+
+
+def _months(a: str, b: str) -> int:
+    """"2026-09", "2026-11" -> 2."""
+    return (int(b[:4]) - int(a[:4])) * 12 + int(b[5:7]) - int(a[5:7])
+
+
+def check_history(meta: dict, categories: dict) -> tuple[list[str], list[str]]:
+    """Fiyat geçmişinin uzunluğu ve sürekliliği (önbellek kaybolursa geçmiş sessizce kısalır)."""
+    errors, warnings = [], []
+    first, last = (dt.date.fromisoformat(meta[k]) for k in ("firstDataDate", "lastDataDate"))
+    years = (last - first).days / 365.25
+    text = f"fiyat geçmişi {years:.1f} yıl ({first:%d.%m.%Y} – {last:%d.%m.%Y})"
+    if years < MIN_HISTORY_YEARS:
+        errors.append(f"{text}; modeller için en az {MIN_HISTORY_YEARS} yıl gerekir")
+    elif years < WARN_HISTORY_YEARS:
+        warnings.append(f"{text}; 5 yıllık pencere dolmamış")
+    days = sorted({d for c in (categories or {}).values() for d in c.get("d") or []})
+    gaps = [(a, b) for a, b in zip(days, days[1:]) if (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days > MAX_GAP_DAYS]
+    if gaps:
+        errors.append(f"fiyat geçmişinde boşluk: {', '.join(f'{a} – {b}' for a, b in gaps[:3])}")
+    return errors, warnings
+
+
+def check_cpi(benchmarks: dict, last_day: str) -> tuple[list[str], list[str]]:
+    """TÜFE serisi eksiksiz ve güncel mi? Bayat TÜFE yerinde sayar, enflasyonu geçme şartı fark edilmeden kolaylaşır."""
+    errors, warnings = [], []
+    s = ((benchmarks or {}).get("s") or {}).get("tufe")
+    if not s:
+        return ["TÜFE serisi yok"], warnings
+    v = s.get("v") or []
+    filled = [i for i, x in enumerate(v) if x is not None]
+    if not filled:
+        return ["TÜFE serisi boş"], warnings
+    holes = [benchmarks["d"][i] for i in range(filled[0], len(v)) if v[i] is None]
+    if holes:
+        errors.append(f"TÜFE serisinde {len(holes)} haftalık boşluk var (ilki {holes[0]})")
+    if filled[0] > 8:
+        errors.append(f"TÜFE serisi {benchmarks['d'][filled[0]]} gününde başlıyor; fiyat geçmişinin başı eksik")
+    known = benchmarks.get("cpiKnownTo")
+    if not known:
+        errors.append("TÜFE'nin açıklanan son ayı belirlenemedi")
+        return errors, warnings
+    # Biten ayın TÜFE'si izleyen ayın 3'ünde (hafta sonuysa ilk iş günü) açıklanır; 6'sına kadar gecikme olağan
+    late = _months(known, last_day) - (1 if int(last_day[8:10]) > 6 else 2)
+    if late >= 2:
+        errors.append(f"TÜFE {known} ayında kalmış ({late} ay eksik)")
+    elif late == 1:
+        warnings.append(f"TÜFE {known} ayında kalmış; açıklanan son ay gelmemiş olabilir")
+    return errors, warnings
+
+
+def check_bank_rule(key: str, p: dict) -> list[str]:
+    """Köklü kurucu sınırları (1 puan yuvarlama payıyla). Kuralın kendisi quant/model.py PROFILES'ta sabittir."""
+    basket, rules = p.get("basket") or [], p.get("rules") or {}
+    out = []
+    if (p.get("policy") or {}).get("type") == "sleeves":   # Dengeli: altın ve yabancı hisse dilimi yalnızca köklü kurucudan
+        bad = [b["c"] for b in basket if not b.get("cash") and not b.get("bank")]
+        return [f"{key}: köklü olmayan dilim fonu {', '.join(bad)}"] if bad else []
+    other = [b for b in basket if not b.get("bank")]
+    cap, least = rules.get("nonbankMax"), rules.get("bankMin")
+    if cap is not None:
+        out += [f"{key}: köklü olmayan {b['c']} %{b['w']:g}, sınır %{cap * 100:g}" for b in other if b["w"] > cap * 100 + 1]
+    total = sum(b["w"] for b in other)
+    if least is not None and basket and total > (1 - least) * 100 + 1:
+        out.append(f"{key}: köklü kurucuların payı %{100 - total:g}, en az %{least * 100:g} olmalı")
     return out
 
 
@@ -92,10 +165,23 @@ def validate(out: Path, max_age_days: int = 6) -> dict:
         risky = [f["c"] for f in top if f.get("q") or (f.get("cap") or {}).get("young") or (f.get("cap") or {}).get("concentration")]
         if risky:
             errors.append(f"önerilmemesi gereken fon A / A+ almış: {', '.join(risky[:5])}")
+        closed = set((meta.get("founderWarnings") or {}).get("closed") or {})
+        listed = [f["c"] for f in top if " ".join((f.get("fd") or "").split()) in closed]
+        if listed:
+            errors.append(f"fonları kapatılan şirketin fonu A / A+ almış: {', '.join(listed[:5])}")
         hist_dir = data / "history"
         missing = [c for c in codes[:2000] if not (hist_dir / f"{c}.json").exists()]
         if missing:
             warnings.append(f"geçmiş fiyat dosyası eksik: {', '.join(missing[:5])} ({len(missing)})")
+
+    if meta and "categories" in files:
+        e, w = check_history(meta, files["categories"])
+        errors += e
+        warnings += w
+    if meta and "benchmarks" in files:
+        e, w = check_cpi(files["benchmarks"], meta["lastDataDate"])
+        errors += e
+        warnings += w
 
     by = {f["c"]: f for f in (funds or [])}
     for key, label in (("model", "fon modeli"), ("bes_model", "BES modeli")):
@@ -114,10 +200,14 @@ def validate(out: Path, max_age_days: int = 6) -> dict:
                 gone = [b["c"] for b in basket if b["c"] not in by]
                 if gone:
                     warnings.append(f"{label} {pk}: sıralamada olmayan fon {', '.join(gone)}")
+                errors += [f"{label} {x}" for x in check_bank_rule(pk, p)]
             bt = p.get("backtest") or {}
-            # TÜFE alınamazsa Dengeli / Atak'ın "enflasyonu geçmiş" şartı sessizce devre dışı kalır, sepet değişir
-            if key == "model" and pk != "guvenli" and not any((v or {}).get("tufe") is not None for v in (p.get("bench") or {}).values()):
-                errors.append(f"{label} {pk}: TÜFE kıyası yok (TÜFE verisi alınamamış); sepet enflasyon şartı olmadan kurulmuş olur")
+            # TÜFE (hepsi ya da bir dönemi) eksikse Atak'ın "enflasyonu geçmiş" şartı sessizce gevşer, sepet değişir
+            if key == "model" and pk != "guvenli":
+                bench = {k: v or {} for k, v in (p.get("bench") or {}).items()}
+                lost = [k.upper() for k, v in bench.items() if v.get("tufe") is None and v.get("ppf") is not None]
+                if lost or not bench:
+                    errors.append(f"{label} {pk}: TÜFE kıyası eksik ({', '.join(lost) or 'hepsi'}); sepet eksik enflasyon şartıyla kurulmuş olur")
             if bt.get("available") and not _sorted_dates(bt.get("dates") or []):
                 errors.append(f"{label} {pk}: geçmiş test tarihleri sıralı değil")
 

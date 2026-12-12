@@ -10,11 +10,12 @@ name: Günlük derecelendirme ve yayın
 
 on:
   schedule:
-    # 19:00 TR (16:00 UTC). GitHub zamanlanmış işleri geciktirebildiği ya da
-    # atlayabildiği için 21:00 TR'de ikinci deneme var; site zaten güncelse
+    # 19:07 TR (16:07 UTC). GitHub zamanlanmış işleri geciktirebildiği ya da
+    # atlayabildiği için 21:11 TR'de ikinci deneme var; site zaten güncelse
     # `kontrol` adımı derlemeyi atlar, yani gün başına tek derleme olur.
-    - cron: '0 16 * * 1-5'
-    - cron: '0 18 * * 1-5'
+    # Saat başı en yoğun ve en çok atlanan dakikadır; bu yüzden birkaç dakika sonrası seçildi.
+    - cron: '7 16 * * 1-5'
+    - cron: '11 18 * * 1-5'
   # GitHub zamanlayıcısı 19.10.2026'dan beri çalışmaların çoğunu düşürdüğü için akşam turu
   # Analiz'in Supabase zamanlayıcısından da "yoklama: true" ile tetiklenir; bu çalışma
   # zamanlanmış tur gibi yalnızca yeni kapanış varsa derler.
@@ -35,6 +36,8 @@ on:
       - 'assets/**'
       - 'quant/**'
       - 'scripts/**'
+      - 'tests/**'
+      - 'requirements.txt'
       - '.github/workflows/update.yml'
 
 permissions:
@@ -77,13 +80,27 @@ jobs:
       - name: Bağımlılıklar
         run: pip install -r requirements.txt
 
+      - name: Testler
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -m unittest discover -s tests
+
       - name: Veri deposunu geri yükle
+        id: depo
         if: ${{ github.event.inputs.full != 'true' }}
         uses: actions/cache/restore@v4
         with:
           path: data
           key: tefas-quant-db-${{ github.run_id }}
           restore-keys: tefas-quant-db-
+
+      # Önbellek silinmişse (7 gün çalışma olmadıysa) en yeni haftalık yedekten devam edilir (backup.yml).
+      - name: Önbellek yoksa yedekten geri yükle
+        if: ${{ github.event.inputs.full != 'true' && steps.depo.outputs.cache-matched-key == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONIOENCODING: utf-8
+        run: python scripts/backup_db.py restore --db data/tefas.sqlite
 
       - name: JavaScript sözdizimi denetimi
         run: |

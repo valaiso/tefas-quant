@@ -251,7 +251,7 @@ function modelPage(m, asOf, pageNo, total) {
   const desc = {
     guvenli: "Para piyasası ve kısa vadeli borçlanma ağırlıklı; hedef PPF'ye yakın, düşük oynaklık.",
     dengeli: "Sabit dilimler: %60 para piyasası, %20 altın, %20 yabancı hisse; yılda bir dengelenir, orta oynaklık.",
-    atak: "Hisse, altın ve tematik fonlar; seçilen fon uygun kaldıkça tutulur, yılda bir tam yenilenir; yüksek oynaklık.",
+    atak: "Hisse, altın ve tematik fonlar; seçilen fon ciddi bir sorun çıkmadıkça tutulur, yılda bir tam yenilenir; yüksek oynaklık.",
     bes: "BEFAS'a açık tüm şirketlerden en çok 6 fon; uzun vade (3–10 yıl), vergi avantajı yüksek varlıklara öncelik.",
     bes_koruyucu: "Düşük oynaklıklı borçlanma, katılım, standart ve karma BES fonları; sermayeyi korumak için.",
     bes_dengeli: "Çok varlıklı, altın, hisse ve teknoloji BES fonlarının dengeli karışımı; faiz fonları alınmaz.",

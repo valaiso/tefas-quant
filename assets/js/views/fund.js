@@ -1,6 +1,6 @@
 import { esc, num, pct, pctCell, money, dateTR, gradeBadge, signalPill, codeChip, scoreBar, COMPONENT_LABELS, RETURN_LABELS, absText } from "../util.js";
 import { lineChart, rebase } from "../chart.js";
-import { bindRows } from "./common.js";
+import { bindRows, gradeCheckNote } from "./common.js";
 import { loadHoldings, similar, stockName, stockKey } from "../holdings.js";
 
 const PERIODS = [
@@ -60,6 +60,11 @@ export async function render(app, route, store, opts = {}) {
   if (!around.includes(f)) around.push(f);
   const totalPenalty = f.p.investor + f.p.outflow + f.p.anomaly + (f.p.founder || 0) + (f.p.drawdown || 0);
   const rk = f.rk2 || {};
+  // Kurucu uyarıları: SPK'nın fonlarını kapattığı şirketler (süresiz) ve aşırı getiri yazan kurucular (12 ay)
+  const founderName = (f.fd || "").replace(/\s+/g, " ").trim();
+  const closed = bes ? null : store.meta.founderWarnings?.closed?.[founderName];
+  const early = bes ? null : store.meta.founderWarnings?.early?.[founderName];
+  const frk = store.meta.founderRisk?.[f.fd];
   const rfc = store.meta.config.riskFlags || {};
   const sbc = store.meta.config.strongBuy || {};
   const SB_LABELS = [
@@ -85,7 +90,7 @@ export async function render(app, route, store, opts = {}) {
       <div class="fund-hero-tags"><span class="tag">${esc(f.k)}</span>${f.q ? `<span class="tag tag-warn">Nitelikli yatırımcı</span>` : ""}
         ${bes ? `<span class="tag">${esc(f.co)}</span>${f.bf ? `<span class="tag tag-warn" title="${esc(f.bf)}">Şirket içi (BEFAS'ta yok)</span>` : `<span class="tag">BEFAS'a açık</span>`}
           <a class="tag" href="https://www.tefas.gov.tr/FonAnaliz.aspx?FonKod=${encodeURIComponent(f.c)}" target="_blank" rel="noopener">TEFAS ↗</a>` : ""}
-        ${signalPill(f.sig)}${f.fk ? `<span class="tag tag-danger">Kurucu riski</span>` : ""}</div>
+        ${signalPill(f.sig)}${f.fk ? `<span class="tag tag-danger">Kurucu riski</span>` : early ? `<span class="tag tag-warn">Kurucu erken uyarısı</span>` : ""}</div>
       <h2><span class="mono">${esc(f.c)}</span> ${esc(f.n)}</h2>
       <div class="fund-hero-figs">
         <div><span>Kategori sırası</span><b>${f.rk} / ${f.ct}</b></div>
@@ -100,10 +105,16 @@ export async function render(app, route, store, opts = {}) {
   </section>
   ${!bes && absText(f, store.meta.ctx) ? `<div class="notice">⚖ <b>Mutlak bağlam:</b> ${esc(f.g)} notu fonun kategorisindeki yerini gösterir, kazancını değil.
     ${esc(absText(f, store.meta.ctx))}</div>` : ""}
+  ${bes ? "" : `<div id="gradeNote" hidden></div>`}
 
-  ${f.fk ? `<div class="notice danger">⛔ <b>Kurucu riski (${esc(f.fd || "portföy şirketi")}):</b> bu şirketin halka açık
-    ${store.meta.founderRisk?.[f.fd]?.total ?? "?"} fonundan ${store.meta.founderRisk?.[f.fd]?.problem ?? "birçoğu"} tanesi işleme kapalı, çökmüş ya da fiyatı durmuş.
-    Aynı kurucunun işlem gören fonları da benzer riski taşıyabilir; bu fon −${num(f.p.founder, 0)} puan ceza aldı ve notu en fazla İZLE olabilir.</div>` : ""}
+  ${f.fk ? `<div class="notice danger">⛔ <b>Kurucu riski (${esc(f.fd || "portföy şirketi")}):</b>
+    ${closed ? `${esc(closed.why)}. Bu uyarı süresizdir. ` : ""}${frk || !closed ? `Bu şirketin halka açık
+    ${frk?.total ?? "?"} fonundan ${frk?.problem ?? "birçoğu"} tanesi işleme kapalı, çökmüş ya da fiyatı durmuş.` : ""}
+    Aynı kurucunun işlem gören fonları da benzer riski taşıyabilir; bu fon −${num(f.p.founder, 0)} puan ceza aldı, notu en fazla İZLE olabilir${closed ? " ve model portföylere alınmaz" : ""}.</div>` : ""}
+  ${early && !f.fk ? `<div class="notice warn">⚠ <b>Kurucu erken uyarısı (${esc(f.fd)}):</b> ${dateTR(early.date)} itibarıyla bu şirketin fonlarının
+    yaklaşık %${num(early.share * 100, 0)} kadarı son 1 yılda kendi kategorisinin çok üstünde getiri yazdı. Uyarı ${dateTR(early.until)} tarihine kadar sürer.
+    Fonun notunu değiştirmez; bu şirketin fonları o tarihe kadar model portföylere alınmaz.
+    <span class="dim">Aynı örüntü 2026'da kapatılan yedi şirketin beşinde kapanıştan önce görülmüştü, ama boşuna uyarı verdiği şirketler de oldu.</span></div>` : ""}
 
   ${f.cap?.qualified ? `<div class="notice warn">⚠ <b>Önerilmez · nitelikli yatırımcı / serbest fon:</b> standart fonlardaki çeşitlendirme
     sınırları (bir şirkete en fazla %10, %5'i aşanların toplamı en fazla %40) bu fonlarda uygulanmayabilir; portföy 1–2 hisseye
@@ -203,6 +214,10 @@ export async function render(app, route, store, opts = {}) {
   </section>`;
 
   bindRows(app);
+  if (!bes) gradeCheckNote(f.k).then((html) => {
+    const el = app.querySelector("#gradeNote");
+    if (el && html && store.byCode.get(route.arg) === f) { el.innerHTML = html; el.hidden = false; }
+  });
   if (!bes) holdingsCard(app.querySelector("#holdCard"), f, store);
 
   const [hist, bench] = await Promise.all([store.history(f.c), store.benchmarks()]);

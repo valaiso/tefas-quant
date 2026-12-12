@@ -23,7 +23,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import scoring
+from . import config, founders, scoring
 
 HORIZONS = {"1a": 21, "3a": 63, "6a": 126, "1y": 252, "2y": 504, "3y": 756}
 MIN_HISTORY = 63  # ilk sinyal için evrende gereken işlem günü
@@ -86,6 +86,23 @@ def persistence(data: pd.DataFrame) -> dict:
     return out
 
 
+def grade_check(data: pd.DataFrame, h: str = "1y") -> dict:
+    """Notun kazananı göstermediği kategorilerde (config.WEAK_GRADE_CATEGORIES) iyi ve kötü notlu fonların `h` sonra
+    kategori ortancasını geçme oranı: {kategori: {"top": {"hit", "n"}, "low": {...}, "months"}}."""
+    out = {}
+    for cat in config.WEAK_GRADE_CATEGORIES:
+        d = data[data["category"] == cat].dropna(subset=[h, f"{h}_cat"])
+        if d.empty:
+            continue
+        won = d[h] > d[f"{h}_cat"]
+        part = lambda g: {"hit": round(float(won[d["grade"].isin(g)].mean() * 100), 1), "n": int(d["grade"].isin(g).sum())}
+        if d["grade"].isin(("A+", "A")).any() and d["grade"].isin(("C", "D")).any():
+            x = {"top": part(("A+", "A")), "low": part(("C", "D")), "months": int(d["date"].nunique())}
+            if x["top"]["hit"] < config.WEAK_GRADE_MAX_HIT:
+                out[cat] = x
+    return out
+
+
 def run(panel: dict, funds: pd.DataFrame, grade: str = "A+") -> dict:
     price = panel["price"]
     dates = price.index
@@ -102,7 +119,8 @@ def run(panel: dict, funds: pd.DataFrame, grade: str = "A+") -> dict:
         m, excluded_then, _rf = scoring.compute_metrics(sub, funds_pit, light=True)
         # Canlı skorla aynı kurallar: o tarihteki kurucu riski + sıkı GÜÇLÜ AL
         risky = scoring.founder_risk(funds, m.index, excluded_then)
-        flag = funds["founder"].reindex(m.index).isin(risky)
+        founder = funds["founder"].reindex(m.index)
+        flag = founder.isin(risky) | founders.closed_flag(founder, dates[i])  # karar gününden sonrası için
         s = scoring.score_funds(m, founder_flag=flag, prev_grades=prev_base, qualified=funds["qualified"])
         prev_base.append(scoring.score_funds(m)["base_grade"])
         qualified = funds["qualified"].reindex(s.index).fillna(0).astype(bool)
@@ -182,6 +200,7 @@ def run(panel: dict, funds: pd.DataFrame, grade: str = "A+") -> dict:
         "byGrade": by_grade,
         "byDate": by_date,
         "persistence": persistence(data),
+        "gradeCheck": grade_check(data),
         "observations": int(len(sel)),
         "_baskets": baskets,  # dışa yazılmaz; simulation.run kullanır
     }

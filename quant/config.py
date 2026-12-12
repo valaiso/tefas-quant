@@ -109,6 +109,24 @@ STRONG_BUY = {
 # işlem gören fonları da sıçrama (spillover) riski taşır.
 FOUNDER_RISK = {"min_share": 0.30, "min_funds": 3, "penalty": 10.0, "max_grade": "B"}
 
+# SPK'nın 17 Eylül 2026'da fonlarını tasfiye etme kararı aldığı portföy şirketleri. Yukarıdaki kural son 63 işlem gününe
+# baktığı için bu şirketlerin uyarısı Ocak 2027'de kendiliğinden silinecekti; burada süresiz tutulur. Aynı ceza ve not
+# sınırı uygulanır, fonları modellere girmez. Bir şirketi listeden çıkarmak elle verilen bir karardır.
+_CLOSED = {"since": "2026-09-17", "why": "SPK 17.09.2026'da bu şirketin fonları için tasfiye kararı aldı"}
+CLOSED_FOUNDERS = {name: _CLOSED for name in (
+    "TERA PORTFÖY", "PUSULA PORTFÖY", "HEDEF PORTFÖY", "ATLAS PORTFÖY", "A1 CAPİTAL PORTFÖY", "PARDUS PORTFÖY",
+    "BULLS PORTFÖY")}
+
+# Kurucu erken uyarısı (founders.py): en az min_funds fonu olan ve köklü olmayan bir kurucunun fonlarının en az
+# min_share'i, 1 yıllık getiride kategori ortancasını hem `spreads` yayılma (ortanca mutlak sapma) hem `excess` kadar
+# aştıysa kurucu `months` ay uyarı alır. Uyarılı kurucunun fonu modellere girmez; notu değişmez.
+FOUNDER_WARNING = {"min_funds": 5, "min_share": 0.15, "spreads": 5.0, "excess": 0.30, "months": 12}
+
+# Notun kazananı göstermediği kategoriler: A+ / A alan fonlar 12 ay sonra kategori ortancasını yaklaşık yarı yarıya geçti
+# (backtest.grade_check). Sıralama ve fon sayfalarında bu not düşülür; ölçüm her çalışmada yenilenir.
+WEAK_GRADE_CATEGORIES = ("Hisse Senedi", "Karma")
+WEAK_GRADE_MAX_HIT = 55.0   # iyi notluların geçme oranı (%) bunun üstüne çıkarsa not artık bilgi taşıyordur, uyarı gösterilmez
+
 # Önerilemeyen fonlar: notu en fazla B / İZLE (AL ve GÜÇLÜ AL verilmez).
 #  - Nitelikli yatırımcı / serbest fonlar: standart fonlardaki çeşitlendirme sınırları (bir ihraççıya en fazla
 #    %10, %5'i aşanların toplamı en fazla %40; III-52.1 m.17) bu fonlarda uygulanmayabilir; portföy 1-2 hisseye

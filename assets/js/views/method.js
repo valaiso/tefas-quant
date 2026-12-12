@@ -1,10 +1,13 @@
-import { num, dateTR, COMPONENT_LABELS, RETURN_LABELS } from "../util.js";
+import { esc, num, dateTR, COMPONENT_LABELS, RETURN_LABELS } from "../util.js";
 
 export function render(app, _route, store) {
   const c = store.meta.config;
   const w = c.weights;
   const pw = c.performanceWindows;
   const maxW = Math.max(...Object.values(w));
+  const closed = Object.keys(store.meta.founderWarnings?.closed || {});
+  const early = Object.keys(store.meta.founderWarnings?.early || {}).filter((x) => !closed.includes(x));
+  const ew = c.founderWarning;
 
   app.innerHTML = `
   <section class="method-intro card">
@@ -61,6 +64,13 @@ export function render(app, _route, store) {
         <tr><td>Üst sınır</td><td class="down">−${num(c.anomaly.max, 0)}</td></tr>
         <tr><th colspan="2">Kurucu riski</th></tr>
         <tr><td>Portföy şirketinin halka açık fonlarının en az %${num((c.founderRisk?.min_share ?? 0.3) * 100, 0)}'u (en az ${c.founderRisk?.min_funds ?? 3}) işleme kapalı, çökmüş ya da fiyatı durmuşsa kalan fonlarına; not en fazla İZLE</td><td class="down">−${num(c.founderRisk?.penalty ?? 10, 0)}</td></tr>
+        ${closed.length ? `<tr><td>SPK'nın 17 Eylül 2026'da fonları için tasfiye kararı aldığı şirketler: ${closed.map(esc).join(", ")}.
+          Uyarı süresizdir; not en fazla İZLE, fonları model portföylere alınmaz</td><td class="down">−${num(c.founderRisk?.penalty ?? 10, 0)}</td></tr>` : ""}
+        ${ew ? `<tr><th colspan="2">Kurucu erken uyarısı (ceza yok)</th></tr>
+        <tr><td>En az ${ew.min_funds} fonu olan ve köklü olmayan bir şirketin fonlarının en az %${num(ew.min_share * 100, 0)}'i 1 yılda kategori ortancasını hem
+          ${num(ew.excess * 100, 0)} puan hem ${num(ew.spreads, 0)} yayılma (ortanca sapma) aştıysa şirket ${ew.months} ay uyarı alır. Not değişmez, fonları model portföylere alınmaz.
+          ${early.length ? `Bugün kapatılanlar dışında uyarılı: ${early.map(esc).join(", ")}.` : "Bugün kapatılanlar dışında uyarılı şirket yok."}
+          <span class="dim">Kural 2026 krizinden sonra yazıldı ve tek krizle sınandı; kanıtı zayıftır.</span></td><td class="dim">not</td></tr>` : ""}
         <tr><th colspan="2">Önerilmeyen fonlar</th></tr>
         <tr><td>Nitelikli yatırımcı / serbest fonlar: standart fonlardaki çeşitlendirme sınırları (bir şirkete en fazla %10,
           %5'i aşanların toplamı en fazla %40) bu fonlarda uygulanmayabilir, portföy 1–2 hisseye yoğunlaşabilir; not en fazla İZLE</td><td>B</td></tr>

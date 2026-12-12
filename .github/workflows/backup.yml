@@ -1,0 +1,45 @@
+name: Haftalık veritabanı yedeği
+
+# Ham veri (data/tefas.sqlite) yalnızca Actions önbelleğinde durur ve 7 gün kullanılmayan önbellek silinir.
+# Bu iş haftada bir kopyasını "veri-yedek" sürümüne (release) ekler, yüklenen dosyayı geri indirip açarak
+# geri yüklemeyi dener ve eski yedekleri siler (son 8 hafta + son 12 ayın ilk yedeği kalır).
+# Önbellek kaybolursa günlük iş (update.yml) en yeni yedekten devam eder.
+
+on:
+  schedule:
+    - cron: '23 5 * * 6'   # cumartesi 08:23 TR
+    - cron: '47 6 * * 0'   # pazar 09:47 TR: cumartesi çalışmadıysa (yeni yedek varsa hiçbir şey yapmaz)
+  workflow_dispatch:
+    inputs:
+      zorla:
+        description: 'Son yedek yeni olsa da yeniden al'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # yedeği sürüme eklemek için
+
+concurrency:
+  group: veritabani-yedegi
+  cancel-in-progress: false
+
+jobs:
+  yedek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Veri deposunu geri yükle
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: tefas-quant-db-${{ github.run_id }}
+          restore-keys: tefas-quant-db-
+      - name: Yedekle ve geri yüklemeyi dene
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONIOENCODING: utf-8
+        run: python scripts/backup_db.py run --db data/tefas.sqlite ${{ github.event.inputs.zorla == 'true' && '--force' || '' }}

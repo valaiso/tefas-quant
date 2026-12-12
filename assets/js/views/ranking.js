@@ -1,5 +1,5 @@
 import { esc, num, pctCell, money, gradeBadge, codeChip, scoreBar, SIGNALS, trUpper, debounce, absCtx, absDiff, monthLong } from "../util.js";
-import { qualifiedToggle, includeQualified, bindQualified, bindRows } from "./common.js";
+import { qualifiedToggle, includeQualified, bindQualified, bindRows, gradeCheckNote, bindSort, showSort } from "./common.js";
 
 const PAGE = 50;
 let CTX = null; // meta.ctx: PPF ortancası ve yıllık TÜFE (mutlak bağlam)
@@ -49,6 +49,7 @@ export function render(app, route, store) {
     ${CTX ? `<p class="dim abs-note">Notlar kategori içi sıralamadır. <b>PPF / TÜFE</b> sütunu fonun 1 yıllık getirisinin PPF ortancasına
       (%${num(CTX.ppf1y, 1)}) ve yıllık TÜFE'ye (${monthLong(CTX.tufeMonth)}: %${num(CTX.tufe1y, 1)}) farkıdır (puan).</p>` : ""}
   </section>
+  <div id="rnote" hidden></div>
   <section class="card">
     <div class="card-head">
       <h2 id="rcount">—</h2>
@@ -58,8 +59,8 @@ export function render(app, route, store) {
       </div>
     </div>
     <div class="table-wrap"><table class="ranking">
-      <thead><tr><th class="pick"></th>${COLUMNS.map((c) =>
-        `<th class="sortable ${c.left ? "left" : ""}" data-key="${c.key}" ${c.title ? `title="${c.title}"` : ""}>${c.label}<span class="sort-ind"></span></th>`).join("")}</tr></thead>
+      <thead><tr><th class="pick"><span class="sr-only">Karşılaştırmak için seç</span></th>${COLUMNS.map((c) =>
+        `<th scope="col" class="sortable ${c.left ? "left" : ""}" data-key="${c.key}" ${c.title ? `title="${c.title}"` : ""}><button type="button" class="th-btn">${c.label}<span class="sort-ind" aria-hidden="true"></span></button></th>`).join("")}</tr></thead>
       <tbody id="rbody"></tbody>
     </table></div>
     <div class="pagination" id="rpager"></div>
@@ -95,14 +96,12 @@ export function render(app, route, store) {
         <td class="c-ctx">${absCtx(f, CTX)}</td>
         <td class="score-cell c-s">${scoreBar(f.s)}</td>
         <td>${pctCell(f.r["1a"])}</td><td>${pctCell(f.r["3a"])}</td><td class="c-r1y">${pctCell(f.r["1y"])}</td><td>${pctCell(f.r["3y"])}</td>
-        <td>%${num(f.m.vol, 1)}</td><td>${num(f.m.sharpe)}</td>
+        <td>%${num(f.m.vol, 1)}</td><td class="c-sh">${num(f.m.sharpe)}</td>
         <td>${num(f.inv, 0)}</td><td>${money(f.aum)}</td>
         <td class="${penalty(f) > 0 ? "down" : "dim"}">${penalty(f) > 0 ? "−" + num(penalty(f), 1) : "—"}</td>
       </tr>`).join("") || `<tr><td colspan="${COLUMNS.length + 1}" class="empty">Filtreye uyan fon yok</td></tr>`;
 
-    app.querySelectorAll("th.sortable").forEach((th) => {
-      th.querySelector(".sort-ind").textContent = th.dataset.key === state.sort ? (state.dir < 0 ? " ↓" : " ↑") : "";
-    });
+    showSort(app, state.sort, state.dir);
     app.querySelector("#rpager").innerHTML = `<span class="dim">Sayfa ${state.page + 1} / ${pages}</span>
       <div class="pagination-controls">
         <button class="btn btn-sm" data-page="-1" ${state.page === 0 ? "disabled" : ""}>← Önceki</button>
@@ -110,6 +109,13 @@ export function render(app, route, store) {
       </div>`;
     syncPicked();
     bindRows(body);
+  };
+
+  const drawNote = async () => {
+    const cat = state.cat, html = cat ? await gradeCheckNote(cat) : "", el = app.querySelector("#rnote");
+    if (!el || cat !== state.cat) return;  // bu arada sayfa ya da kategori değişti
+    el.innerHTML = html;
+    el.hidden = !html;
   };
 
   const syncPicked = () => {
@@ -122,18 +128,17 @@ export function render(app, route, store) {
   };
 
   app.querySelector("#fq").addEventListener("input", debounce((e) => { state.q = e.target.value; state.page = 0; draw(); }, 150));
-  app.querySelector("#fcat").addEventListener("change", (e) => { state.cat = e.target.value; state.page = 0; draw(); });
+  app.querySelector("#fcat").addEventListener("change", (e) => { state.cat = e.target.value; state.page = 0; draw(); drawNote(); });
   app.querySelector("#fsig").addEventListener("change", (e) => { state.sig = e.target.value; state.page = 0; draw(); });
   app.querySelector("#fsort").addEventListener("change", (e) => {
     state.sort = e.target.value; state.dir = ASC.includes(state.sort) ? 1 : -1; state.page = 0; draw();
   });
   bindQualified(app, () => { state.page = 0; draw(); });
-  app.querySelectorAll("th.sortable").forEach((th) => th.addEventListener("click", () => {
-    const key = th.dataset.key;
+  bindSort(app, (key) => {
     state.dir = state.sort === key ? -state.dir : (ASC.includes(key) ? 1 : -1);
     state.sort = key;
     draw();
-  }));
+  });
   app.querySelector("#rpager").addEventListener("click", (e) => {
     const b = e.target.closest("[data-page]");
     if (b) { state.page += +b.dataset.page; draw(); app.querySelector(".table-wrap").scrollIntoView({ block: "start" }); }
@@ -147,4 +152,5 @@ export function render(app, route, store) {
   });
   app.querySelector("#clearPick").addEventListener("click", () => { state.picked.clear(); draw(); });
   draw();
+  drawNote();
 }

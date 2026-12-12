@@ -1,4 +1,6 @@
-requests>=2.31
-pandas>=2.2
-numpy>=1.26
-pypdfium2>=4.30
+# Günlük işin 11.12.2026'da çalıştığı sürümler. Sabit: yeni bir sürüm sonuçları habersiz değiştirmesin.
+# Yükseltmek için sürümü değiştir, testleri çalıştır (python -m unittest discover -s tests).
+requests==2.34.2
+pandas==3.1.2
+numpy==2.5.5
+pypdfium2==5.15.2

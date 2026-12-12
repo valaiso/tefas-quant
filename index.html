@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
+<a class="skip-link" id="skipLink" href="#app">İçeriğe geç</a>
 
 <div class="app-shell">
   <aside class="sidebar" aria-label="Ana gezinme">
@@ -29,28 +30,30 @@
     <nav class="sidebar-nav" id="tabs" aria-label="Sayfalar">
       <div class="nav-section">
         <span class="nav-heading">PİYASA</span>
-        <a class="tab" data-view="genel" href="#/genel"><span class="nav-icon">▦</span><span>Genel Bakış</span></a>
-        <a class="tab" data-view="bes" data-more href="#/bes"><span class="nav-icon">☂</span><span>BES Fonları</span></a>
+        <a class="tab" data-view="genel" href="#/genel"><span class="nav-icon" aria-hidden="true">▦</span><span>Genel Bakış</span></a>
+        <a class="tab" data-view="siralama" data-more href="#/siralama"><span class="nav-icon" aria-hidden="true">≡</span><span>Fon Sıralaması</span></a>
+        <a class="tab" data-view="karsilastir" data-more href="#/karsilastir"><span class="nav-icon" aria-hidden="true">⚖</span><span>Fon Karşılaştırma</span></a>
+        <a class="tab" data-view="bes" data-more href="#/bes"><span class="nav-icon" aria-hidden="true">☂</span><span>BES Fonları</span></a>
       </div>
       <div class="nav-section">
         <span class="nav-heading">PORTFÖYÜM</span>
-        <a class="tab" data-view="portfoykarsilastir" href="#/portfoykarsilastir"><span class="nav-icon">⇆</span><span>Model Simülasyonu</span></a>
+        <a class="tab" data-view="portfoykarsilastir" href="#/portfoykarsilastir"><span class="nav-icon" aria-hidden="true">⇆</span><span>Portföyüm<span class="tab-long"> ve Modeller</span></span></a>
       </div>
       <div class="nav-section">
         <span class="nav-heading">MODELLER VE RAPORLAR</span>
-        <a class="tab" data-view="model" href="#/model"><span class="nav-icon">◔</span><span>Model Portföyler</span></a>
-        <a class="tab" data-view="modelrapor" data-more href="#/modelrapor"><span class="nav-icon">▥</span><span>Model Raporu</span></a>
-        <a class="tab" data-view="rapor" href="#/rapor"><span class="nav-icon">▤</span><span>Fon Akış Raporu</span></a>
+        <a class="tab" data-view="model" href="#/model"><span class="nav-icon" aria-hidden="true">◔</span><span>Model Portföyler</span></a>
+        <a class="tab" data-view="modelrapor" data-more href="#/modelrapor"><span class="nav-icon" aria-hidden="true">▥</span><span>Model Raporu</span></a>
+        <a class="tab" data-view="rapor" href="#/rapor"><span class="nav-icon" aria-hidden="true">▤</span><span>Fon Akış Raporu</span></a>
       </div>
       <div class="nav-section">
         <span class="nav-heading">QUANT ANALİZ</span>
-        <a class="tab" data-view="backtest" href="#/backtest"><span class="nav-icon">↗</span><span>Quant / Backtest</span></a>
-        <a class="tab" data-view="hisse" data-more href="#/hisse"><span class="nav-icon">⌕</span><span>Hisse → Fon</span></a>
-        <a class="tab" data-view="karne" data-more href="#/karne"><span class="nav-icon">⟳</span><span>Süreklilik Karnesi</span></a>
-        <a class="tab" data-view="simulasyon" data-more href="#/simulasyon"><span class="nav-icon">◫</span><span>Portföy Simülasyonu</span></a>
-        <a class="tab" data-view="metodoloji" data-more href="#/metodoloji"><span class="nav-icon">◎</span><span>Metodoloji</span></a>
+        <a class="tab" data-view="backtest" href="#/backtest"><span class="nav-icon" aria-hidden="true">↗</span><span>Quant / Backtest</span></a>
+        <a class="tab" data-view="hisse" data-more href="#/hisse"><span class="nav-icon" aria-hidden="true">⌕</span><span>Hisse → Fon</span></a>
+        <a class="tab" data-view="karne" data-more href="#/karne"><span class="nav-icon" aria-hidden="true">⟳</span><span>Süreklilik Karnesi</span></a>
+        <a class="tab" data-view="simulasyon" data-more href="#/simulasyon"><span class="nav-icon" aria-hidden="true">◫</span><span>A+ Sepeti Simülasyonu</span></a>
+        <a class="tab" data-view="metodoloji" data-more href="#/metodoloji"><span class="nav-icon" aria-hidden="true">◎</span><span>Metodoloji</span></a>
       </div>
-      <button class="tab more-tab" id="moreBtn" type="button" aria-expanded="false" aria-controls="moreSheet"><span class="nav-icon">⋯</span><span>Daha fazla</span></button>
+      <button class="tab more-tab" id="moreBtn" type="button" aria-expanded="false" aria-controls="moreSheet"><span class="nav-icon" aria-hidden="true">⋯</span><span>Daha fazla</span></button>
     </nav>
     <div class="more-sheet" id="moreSheet" hidden></div>
 
@@ -64,7 +67,7 @@
         <div class="page-heading">
           <span class="page-eyebrow" id="pageEyebrow">TEFAS QUANT</span>
           <span class="topbar-brand">TEFAS Quant</span>
-          <h1 id="pageTitle">Genel Bakış</h1>
+          <h1 id="pageTitle" tabindex="-1">Genel Bakış</h1>
         </div>
         <div class="topbar-actions">
           <button id="pushBtn" class="icon-btn push-btn" type="button" aria-label="Aylık rapor bildirimleri"></button>
@@ -76,7 +79,7 @@
 
     <div id="pushSetup" class="push-setup" hidden></div>
     <div id="checkPanel" class="check-panel" hidden></div>
-    <main id="app" class="app">
+    <main id="app" class="app" tabindex="-1">
       <div class="loading"><div class="spinner" aria-hidden="true"></div><p>Fon verileri yükleniyor…</p></div>
     </main>
 

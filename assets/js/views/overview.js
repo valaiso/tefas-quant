@@ -52,7 +52,7 @@ export function render(app, _route, store) {
   </section>
 
   <section>
-    <div class="section-head"><h2>Kategori liderleri</h2><span class="sub">Her kategoride en yüksek skorlu fon</span></div>
+    <div class="section-head"><h2>Kategori liderleri</h2><span class="sub">Her kategoride en yüksek skorlu fon · Hisse Senedi ve Karma'da skor sonraki yılın kazananını göstermez</span></div>
     <div class="grid grid-leaders">${leaders.map((f) => `
       <a class="card leader" href="#/fon/${encodeURIComponent(f.c)}">
         <div class="leader-top"><span class="leader-cat">${esc(f.k)}</span>${gradeBadge(f)}</div>

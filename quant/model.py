@@ -16,7 +16,11 @@ Adımlar (her profil için)
    ≥1000 yatırımcı, fiyatı güncel; o günkü TEFAS Quant notu A+/A/B (C ve D
    alınmaz) ve o gün getiri anomalisi, kuyruk riski, sıcak para ya da kurucu
    riski bayrağı yok; yönetici riski listesindeki kurucuların (ör. Tera
-   Portföy) fonları hiç alınmaz.
+   Portföy) fonları hiç alınmaz. SPK'nın fonlarını kapattığı şirketler ve erken
+   uyarı alan kurucular da havuza girmez (founders.py).
+   Eldeki fon için satış şartı daha dardır (bkz. KEEP): para piyasası fonunun ya
+   da Dengeli'nin altın / yabancı hisse diliminin notunun düşmesi ve kategoriye
+   göreli uyarılar (kuyruk riski, sıcak para) tek başına satış nedeni değildir.
 2. Sıçrama filtresi: 2 yıllık getirinin büyük kısmı tek aydan geliyorsa, son
    3 ay kendi geçmişine göre aşırıysa, tek günde aşırı hareket varsa ya da son
    1 yıl getirisi aşırı yüksekse (profil sınırı) fon alınmaz.
@@ -36,6 +40,8 @@ Adımlar (her profil için)
    ağırlığından Atak'ta daha yüksek getiri ve daha düşük azami düşüş verdi.
    Köklü kurucu dışındaki fon Atak'ta en fazla %20, Dengeli'de %15 alır
    (tek bir yöneticinin çöküşü sepeti batırmasın; ör. Pardus, Ekim 2026).
+   Sınırlar aday azken de her ay uygulanır (_enforce_bank): artan pay önce seçilmiş
+   köklü fonlara, yer kalmazsa Güvenli'nin köklü para piyasası fonuna gider.
    Güvenli 2 fonla kurulur (compact): köklü payı (%60) tek köklü fona, kalan %40
    tek diğer fona verilir. PPF'ler birbirine çok benzer getirir; 5 fona yaymak
    getiriyi sulandırır (3 yıllık testte 5 fon %248, 2 fon %252).
@@ -45,7 +51,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import scoring, tax
+from . import anchor, founders, scoring, tax
 from .simulation import _stats
 from .benchmarks import view_col
 
@@ -78,6 +84,15 @@ TAX_HORIZON = 1.0   # yıl
 PPF_TOLERANCE = 0.02     # Güvenli: vergi sonrası yıllık getiri PPF'nin en fazla 2 puan altında
 RET_WINDOWS = {"1y": (252, 0.3), "2y": (504, 0.4), "3y": (756, 0.3)}
 CASH_CATEGORY = "Para Piyasası"
+# Eldeki fonu tutma kuralları (PROFILES[...]["keep"]): alım şartı değişmez, yalnızca satış kararı gevşer.
+#   "ppf"    -> para piyasası fonu C/D notu, kuyruk riski ya da sıcak para yüzünden satılmaz
+#   "sleeve" -> Dengeli'nin altın ve yabancı hisse dilimi için aynısı (aynı varlıkta fon değiştirmek riski azaltmaz)
+#   "flags"  -> kuyruk riski ve sıcak para hiçbir fonda satış nedeni değildir (not şartı durur)
+# Getiri anomalisi, kurucu riski / uyarısı, fiyatın durması ve hariç tutulan kurucu her zaman satış nedenidir.
+# Test (vergi ve valör sonrası, 10 başlangıç ve 12 yenileme ayı, Kas 2023 – Eki 2026): üç yeni kural birlikte yılda
+# Güvenli +1,1, Dengeli +2,1, Atak +6,5 puan (bugünkü %17,5 stopajla); senaryoların 10/10, 12/12 ve 33/36'sında iyi.
+KEEP = ("ppf", "sleeve", "flags")
+RELATIVE_FLAGS = ("flag_tail", "flag_hot")   # kategoriye / son aya göreli uyarılar
 
 # ---------------------------------------------------------------- gerçekçi geçmiş test
 # Satış valörü (işlem günü): satılan fonun parası bu kadar gün sonra yeni fona geçer, arada getiri yoktur.
@@ -213,12 +228,14 @@ BANK_FOUNDERS = {
 #   "ppf_near" -> 1Y, 2Y, 3Y'nin hepsinde PPF'ye yakın (en fazla PPF_TOLERANCE altında)
 #   "ppf_3y"   -> 3Y yıllıkta PPF ve 1Y/2Y'de TÜFE
 #   "tufe_all" -> 1Y, 2Y, 3Y'nin hepsinde TÜFE (reel getiri pozitif)
+#   "tufe_2of3" -> 1Y, 2Y, 3Y'nin en az ikisinde TÜFE (ölçülebilen pencere 2'den azsa en az yarısında)
 # safe_share: Dengeli sepetin Güvenli sepete ayrılan payı (oynaklık çapası)
 PROFILES = {
     "guvenli": {
         "label": "Güvenli", "vol": (0.0, 0.06), "mdd": -0.05, "beat": "ppf_near", "win": 0.0,
         "max_1y": 1.0, "per_cat": 3, "min_score": 40, "nonbank_max": 0.40, "bank_min": 0.6,
         "bank_max": 0.60, "compact": True, "min_funds": 2,  # 2 fon: köklü %60 + diğer %40
+        "keep": ("ppf", "flags"),
         "max_corr": None,  # düşük oynaklıklı fonlar faizle birlikte hareket eder; çeşitlilik kurucu ile sağlanır
         "weights": {"ret": 25, "win": 25, "sharpe": 15, "mdd": 10, "quant": 10, "inv": 5, "fee": 10},
     },
@@ -227,14 +244,16 @@ PROFILES = {
         # Sabit dilimler, yılda bir dengeleme (bkz. REBALANCE_MONTH). Altında en düşük ücretli, yabancı hissede en büyük
         # köklü fon (testte puana göre seçimden iyi). Aşağıdaki seçim kuralları yalnızca "sleeves" kaldırılırsa kullanılır.
         "sleeves": {"ppf": 0.6, "altın": 0.2, "yabancı": 0.2}, "sleeve_pick": {"altın": "fee", "yabancı": "size"},
+        "keep": ("ppf", "sleeve"),
         "vol": (0.04, 0.20), "mdd": -0.20, "beat": "tufe_all", "win": 0.3,
         "trend": True,  # 200g ort. altı ya da 6 ayda PPF gerisindeki fon alınmaz (testte iki yarıda da daha iyi)
         "max_1y": 1.5, "per_cat": 2, "min_score": 40, "safe_share": 0.4, "nonbank_max": 0.15, "bank_min": 0.5,
         "weights": {"ret": 30, "win": 15, "sharpe": 20, "mdd": 10, "quant": 10, "inv": 5, "fee": 10},
     },
     "atak": {
-        "label": "Atak", "vol": (0.08, 0.35), "mdd": -0.35, "beat": "tufe_all", "win": 0.3,
-        "trend": True,
+        # Enflasyon şartı üç dönemin ikisinde: üçü birden istenince aylık aday ortalama 19, ikisi yetince 28.
+        "label": "Atak", "vol": (0.08, 0.35), "mdd": -0.35, "beat": "tufe_2of3", "win": 0.3,
+        "trend": True, "keep": ("flags",),
         "max_1y": 2.0, "per_cat": 2, "min_score": 40, "min_risky": 0.8, "bank_min": 0.5, "nonbank_max": 0.20,
         # Ayar taraması (vergi ve valör sonrası, Kas 2023 – Eki 2026): Atak'ta 0,75-0,85 aynı düzlükte (%135-143),
         # 0,90'da %120'ye, 0,95'te %111'e düşüyor; düzlüğün ortası seçildi (aynı zamanda daha fazla çeşitlendirme).
@@ -362,6 +381,8 @@ def _beats(m: pd.DataFrame, rule: str) -> pd.Series:
         tufe_ok = [m[f"net_{k}"] > b[k]["tufe"] for k in ("1y", "2y") if k in wins and pd.notna(b[k]["tufe"])]
         return np.logical_and.reduce([m[f"net_{longest}"] > b[longest]["ppf_net"], *tufe_ok])
     tufe_ok = [m[f"net_{k}"] > b[k]["tufe"] for k in wins if pd.notna(b[k]["tufe"])]
+    if rule == "tufe_2of3" and tufe_ok:
+        return sum(x.astype(int) for x in tufe_ok) >= (2 if len(tufe_ok) >= 3 else (len(tufe_ok) + 1) // 2)
     return np.logical_and.reduce(tufe_ok) if tufe_ok else pd.Series(True, index=m.index)
 
 
@@ -426,9 +447,43 @@ def _round_weights(raw: pd.Series, caps: pd.Series | None = None) -> pd.Series:
     return base * STEP
 
 
+def allowed(scores: pd.DataFrame, funds: pd.DataFrame, keep=()) -> set[str]:
+    """O günkü not ve uyarı şartını geçen fonlar. keep boşsa alım şartı; KEEP adlarıyla eldeki fonu tutma şartı."""
+    ok = scores["grade"].isin(OK_GRADES)
+    hard = scores["p_anomaly"].fillna(0) > 0       # getiri anomalisi ve kurucu riski her zaman elenir
+    if "founder_risk" in scores:
+        hard |= scores["founder_risk"].fillna(False).astype(bool)
+    soft = pd.Series(False, index=scores.index)
+    for col in RELATIVE_FLAGS:
+        if col in scores:
+            soft |= scores[col].fillna(False).astype(bool)
+    same = pd.Series(False, index=scores.index)    # göreli notu ve uyarısı satış nedeni sayılmayan fonlar
+    if "ppf" in keep:
+        same |= funds["category"].reindex(scores.index) == CASH_CATEGORY
+    if "sleeve" in keep:
+        same |= pd.Series([c in funds.index and sleeve_of(c, funds) is not None for c in scores.index], index=scores.index)
+    if "flags" in keep:
+        soft &= False
+    return set(scores.index[~hard & (ok | (same & scores["grade"].isin(("C", "D")))) & (~soft | same)])
+
+
+def subset(m: pd.DataFrame, codes: set) -> pd.DataFrame:
+    """Aday tablosunun `codes` içindeki satırları (kıyas bilgisi korunur)."""
+    if m.empty:
+        return m
+    out = m[m.index.isin(codes)]
+    if out.empty:
+        return pd.DataFrame()
+    out.attrs = dict(m.attrs)
+    return out
+
+
 def universe(price: pd.DataFrame, panel: dict, funds: pd.DataFrame, ppf: pd.Series, tufe: pd.Series | None,
-             i: int, scores: pd.DataFrame | None) -> tuple[pd.DataFrame, pd.DataFrame | None]:
-    """i. gün (dahil) bilinen veriyle tüm profillerin ortak aday tablosu."""
+             i: int, scores: pd.DataFrame | None, keep=(), blocked: set | frozenset = frozenset()) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    """i. gün (dahil) bilinen veriyle tüm profillerin ortak aday tablosu.
+
+    keep: tutma kurallarıyla genişletilmiş tablo istenirse KEEP adları (run, alım tablosunu bundan subset ile ayırır).
+    blocked: o gün uyarılı kurucular (kapatılan şirket, erken uyarı); fonları hiç alınmaz ve tutulmaz."""
     px_all = price.iloc[: i + 1]
     size, inv = panel["size"].iloc[i], panel["investors"].iloc[i]
     public = ~(funds["qualified"].fillna(0).astype(bool) | funds["private"].fillna(False))
@@ -437,18 +492,13 @@ def universe(price: pd.DataFrame, panel: dict, funds: pd.DataFrame, ppf: pd.Seri
     recent = px_all.iloc[-10:]
     fresh = recent.notna().any() & (recent.max() != recent.min())
     grades = scores["grade"] if scores is not None else pd.Series(dtype=object)
-    flagged = set()
-    if scores is not None:  # o günkü bayraklar: getiri anomalisi, kuyruk riski, sıcak para, kurucu riski
-        bad = scores["p_anomaly"].fillna(0) > 0
-        for col in ("flag_tail", "flag_hot", "founder_risk"):
-            if col in scores:
-                bad |= scores[col].fillna(False).astype(bool)
-        flagged = set(scores.index[bad])
+    ok = allowed(scores, funds, keep) if scores is not None else None
     elig = [c for c in px_all.columns
             if c in public and pd.notna(hist.get(c)) and pd.notna(px_all[c].iloc[-1]) and fresh.get(c, False)
             and size.get(c, 0) >= MIN_AUM and inv.get(c, 0) >= MIN_INVESTORS
             and not excluded_founder(funds["founder"].get(c))
-            and (scores is None or (grades.get(c) in OK_GRADES and c not in flagged))]
+            and founders.clean(funds["founder"].get(c)) not in blocked
+            and (ok is None or c in ok)]
     if not elig:
         return pd.DataFrame(), None
     px = px_all[elig].ffill()
@@ -659,8 +709,11 @@ def _drift(prev_funds: list[dict], px: pd.DataFrame, i_from: int, i_to: int) -> 
     return {c: x / s for c, x in v.items()}
 
 
-def _sleeves(m, prof, safe, prev, i, dates, px, funds) -> dict:
-    """Dengeli: sabit dilimler, yılda bir (REBALANCE_MONTH) yeniden dengeleme; arada ağırlıklar serbest kalır."""
+def _sleeves(m, prof, safe, prev, i, dates, px, funds, held: pd.DataFrame | None = None) -> dict:
+    """Dengeli: sabit dilimler, yılda bir (REBALANCE_MONTH) yeniden dengeleme; arada ağırlıklar serbest kalır.
+
+    held: eldeki fonun tutma şartlarını sağlayan fonların tablosu (bkz. KEEP); verilmezse alım tablosu kullanılır."""
+    held = m if held is None else held
     if m.empty:
         return {"funds": [], "pool": 0}
     mix, how = prof["sleeves"], prof.get("sleeve_pick", {})
@@ -677,6 +730,16 @@ def _sleeves(m, prof, safe, prev, i, dates, px, funds) -> dict:
         for f in safe_funds:
             add(f["code"], wt * f["w"], {**{k: v for k, v in f.items() if k not in ("code", "w")}, "sleeve": "ppf", "cash": True})
 
+    def swap_ppf(wt, old):
+        """Çıkan para piyasası fonunun payı aynı türden fona geçer (köklü -> köklü, diğer -> diğer). Her satışta yeniden
+        60/40 bölünse köklü olmayan fonun payı ay ay büyür (ör. 2024 ilk yarı: hedef %24, ulaşılan %52)."""
+        same = [f for f in safe_funds if bool(f.get("bank")) == bool(old.get("bank"))]
+        if not same:
+            return add_ppf(wt)
+        tot = sum(f["w"] for f in same)
+        for f in same:
+            add(f["code"], wt * f["w"] / tot, {**{k: v for k, v in f.items() if k not in ("code", "w")}, "sleeve": "ppf", "cash": True})
+
     rebalance = not prev or not prev["funds"] or dates[i].month == REBALANCE_MONTH
     if rebalance:
         add_ppf(mix["ppf"])
@@ -689,22 +752,23 @@ def _sleeves(m, prof, safe, prev, i, dates, px, funds) -> dict:
     else:
         rows = {f["code"]: f for f in prev["funds"]}
         for c, wt in _drift(prev["funds"], px, prev["i"] + 1, i).items():
-            if c in m.index:  # hâlâ ortak aday havuzunda: tutulur
-                add(c, wt, {**_row(m, c), "score": rows[c].get("score"), "sleeve": rows[c].get("sleeve"), "cash": rows[c].get("cash", False)})
+            if c in held.index:  # tutma şartlarını hâlâ sağlıyor
+                add(c, wt, {**_row(held, c), "score": rows[c].get("score"), "sleeve": rows[c].get("sleeve"), "cash": rows[c].get("cash", False)})
                 continue
             s = rows[c].get("sleeve")
             alt = _pick_sleeve(m, funds, s, how.get(s, "size")) if s in ("altın", "yabancı") else None
             if alt:
                 add(alt, wt, _row(m, alt, score=m.at[alt, "quant"], sleeve=s, cash=False))
             else:
-                add_ppf(wt)
+                swap_ppf(wt, rows[c])
     pool = sum(1 for c in m.index if sleeve_of(c, funds) and bool(m.at[c, "bank"]))
     fl = [{**row, "code": c, "w": w} for c, (w, row) in out.items()]
     return {"funds": sorted(fl, key=lambda f: -f["w"]), "pool": pool}
 
 
 def _hold(res: dict, prev, m: pd.DataFrame, i: int, dates) -> dict:
-    """Atak: seçilmiş riskli fon ortak aday havuzunda kaldıkça satılmaz; çıkanın yerine yeni sepetin fonu girer.
+    """Atak: seçilmiş riskli fon tutma şartlarını (m: tutma tablosu, bkz. KEEP) sağladıkça satılmaz; çıkanın yerine yeni
+    sepetin fonu girer.
     Az aday çıkan ayda eklenen PPF park fonu (cash) tutulmaz, her ay yeniden değerlendirilir (profil agresif kalsın).
     REBALANCE_MONTH'ta sepet tam yenilenir."""
     if not prev or not prev["funds"] or not res["funds"] or dates[i].month == REBALANCE_MONTH:
@@ -728,10 +792,70 @@ def _hold(res: dict, prev, m: pd.DataFrame, i: int, dates) -> dict:
     return {**res, "funds": sorted(fl, key=lambda f: -f["w"])}
 
 
+def _enforce_bank(res: dict, prof: dict, safe: dict | None) -> dict:
+    """Köklü kurucu sınırlarını aday az olsa da uygular: köklü olmayan tek fon en çok nonbank_max, hepsi en çok 1 - bank_min,
+    köklü tek fon en çok bank_max. Artan pay önce sepetteki köklü fonların boş yerine, kalmazsa Güvenli sepetinin köklü
+    para piyasası fonuna gider (o fon için üst sınır yoktur). Sınırların kendisi PROFILES'ta durur ve değişmez.
+
+    Gerekçe: Atak'ta üç fon seçilince sınırların toplamı %90'dır; _round_weights bu durumda sınırı bütünüyle kaldırıyordu
+    ve sınır 37 ayın 17'sinde aşılmıştı. _hold da tutulan fonların payını yeniden denetlemiyordu."""
+    fl = res.get("funds") or []
+    bank_ppf = [f for f in (safe or {}).get("funds", []) if f.get("bank")]
+    if not fl or not bank_ppf:
+        return res
+    out = {f["code"]: dict(f) for f in fl}
+    cap_n, cap_b = _cap(False, prof), _cap(True, prof)
+    for f in out.values():
+        if not f.get("bank"):
+            f["w"] = min(f["w"], cap_n)
+        elif not f.get("cash"):
+            f["w"] = min(f["w"], cap_b)
+    other, limit = sum(f["w"] for f in out.values() if not f.get("bank")), 1 - prof.get("bank_min", 0.0)
+    if other > limit + 1e-9:
+        for f in out.values():
+            if not f.get("bank"):
+                f["w"] *= limit / other
+    free = 1 - sum(f["w"] for f in out.values())
+    while free > 1e-9:
+        room = [f for f in out.values() if f.get("bank") and not f.get("cash") and f["w"] < cap_b - 1e-9]
+        if not room:
+            break
+        step = min(free / len(room), min(cap_b - f["w"] for f in room))
+        for f in room:
+            f["w"] += step
+        free -= step * len(room)
+    if free > 1e-9:
+        b = max(bank_ppf, key=lambda f: f["w"])
+        if b["code"] in out:
+            out[b["code"]]["w"] += free
+        else:
+            out[b["code"]] = {**b, "w": free, "cash": True}
+    return {**res, "funds": sorted(out.values(), key=lambda f: -f["w"])}
+
+
+def _published(day, key: str, tables: list[pd.DataFrame], funds: pd.DataFrame, dates: pd.DatetimeIndex) -> dict | None:
+    """Yayımlanmış sepet (anchor.py) varsa modelin kullandığı biçimde: {"funds": [...], "entries": {fon: alış günü}}."""
+    rows = anchor.published(day, key)
+    if not rows:
+        return None
+    out, entries = [], {}
+    for c, w, since, sleeve, cash in rows:
+        m = next((t for t in tables if not t.empty and c in t.index), None)
+        base = _row(m, c, score=m.at[c, "quant"]) if m is not None else {
+            "category": funds["category"].get(c), "founder": funds["founder"].get(c),
+            "bank": is_bank(funds["founder"].get(c)), "fee": funds["fee"].get(c), "stopaj": funds["stopaj"].get(c)}
+        out.append({**base, "sleeve": sleeve, "cash": cash, "code": c, "w": w / 100})
+        entries[c] = min(int(dates.searchsorted(pd.Timestamp(since), side="right")), len(dates) - 1)
+    return {"funds": out, "entries": entries}
+
+
 def _entries(hist_key: list[dict]) -> dict:
     """Sepette kesintisiz duran her fonun ilk alış günü (kurulumun ertesi işlem günü, indeks)."""
     out: dict = {}
     for h in hist_key:
+        if h.get("entries"):   # yayımlanmış sepet: alış günleri sitedeki geçmişten
+            out = dict(h["entries"])
+            continue
         out = {f["code"]: out.get(f["code"], h["i"] + 1) for f in h["funds"]}
     return out
 
@@ -841,25 +965,37 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
     history = {k: [] for k in PROFILES}
     tax_keeps = {k: [] for k in PROFILES}
     last = {}
+    warned = panel.get("early_warnings")
+    if warned is None:
+        warned = founders.early_warnings(price, funds)
     for i in forms:
-        m, wk = universe(price, panel, funds, ppf, tufe, i, scores_at.get(i))
+        scores = scores_at.get(i)
+        blocked = founders.closed_at(dates[i]) | set(warned.get(i, {}))
+        wide, wk = universe(price, panel, funds, ppf, tufe, i, scores, keep=KEEP, blocked=blocked)
+        m = subset(wide, allowed(scores, funds)) if scores is not None else wide
+        held = {k: subset(wide, allowed(scores, funds, p.get("keep", ()))) if scores is not None else wide for k, p in PROFILES.items()}
         safe_pick = None
         for key, prof in PROFILES.items():
             prev_entry = history[key][-1] if history[key] else None
             prev = [f["code"] for f in prev_entry["funds"]] if prev_entry else None
+            hm = held[key]
             if prof.get("sleeves"):
-                res = _sleeves(m, prof, safe_pick, prev_entry, i, dates, px, funds)
-                ok = set(m.index)
+                res = _sleeves(m, prof, safe_pick, prev_entry, i, dates, px, funds, held=hm)
+                ok = set(hm.index)
             else:
                 res = pick(m, wk, prof, prev, safe=safe_pick if key != "guvenli" else None)
                 if prof.get("hold"):
-                    res = _hold(res, prev_entry, m, i, dates)
-                ok = set(m.index[_gate(m, prof)[0]]) if not m.empty else set()
-            res, kept = _tax_aware(res, prev_entry, _entries(history[key]), ok, i, dates, px, ppf, stopaj_cur, m, funds)
+                    res = _enforce_bank(_hold(res, prev_entry, hm, i, dates), prof, safe_pick)
+                ok = set(hm.index[_gate(hm, prof)[0]]) if not hm.empty else set()
+            pub = _published(dates[i], key, [m, hm, wide], funds, dates)
+            if pub:
+                res, kept = {**res, "funds": pub["funds"]}, []
+            else:
+                res, kept = _tax_aware(res, prev_entry, _entries(history[key]), ok, i, dates, px, ppf, stopaj_cur, hm, funds)
             tax_keeps[key].extend((dates[i].strftime("%Y-%m-%d"), *k) for k in kept)
             if key == "guvenli":
                 safe_pick = res
-            history[key].append({"i": i, "funds": res["funds"], "pool": res["pool"]})
+            history[key].append({"i": i, "funds": res["funds"], "pool": res["pool"], **({"entries": pub["entries"]} if pub else {})})
             last[key] = (res, m)
 
     def fund_out(f, now_flags, w_int):
@@ -882,11 +1018,14 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
 
     # Bugün: dönem içindeki uyarılar (sepet değişmez, bilgi verilir)
     flags = {}
+    warned_now = set(warned[max(warned)]) if warned else set()
     for c, f in scored.iterrows():
         if (f.get("p_anomaly") or 0) > 0:
             flags[c] = "getiri anomalisi"
         elif f.get("founder_risk"):
             flags[c] = "kurucu riski"
+        elif founders.clean(f.get("founder")) in warned_now:
+            flags[c] = "kurucu erken uyarısı"
         elif f.get("flag_tail") or f.get("flag_hot"):
             flags[c] = "kuyruk riski / sıcak para"
         elif f.get("grade") in ("C", "D"):
@@ -929,7 +1068,7 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
 
         # Geçmiş performans: her dönem T+1 alış, bir sonraki kuruluma kadar tutuş
         rets, points, items, peer_r, eq_r = [], [], [], [], []
-        daily_d, daily_v, lvl_now = [], [], 100.0  # günlük seviye (Model Simülasyonu ve kişisel rapor için)
+        daily_d, daily_v, lvl_now = [], [], 100.0  # günlük seviye (Portföyüm ve Modeller ve kişisel rapor için)
         for k, h in enumerate(hist):
             a = dates[h["i"] + 1]
             e = dates[hist[k + 1]["i"] + 1] if k + 1 < len(hist) else dates[-1]
@@ -1061,6 +1200,7 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
             "minFunds": MIN_FUNDS, "maxFunds": MAX_FUNDS, "minHistoryDays": MIN_HISTORY,
             "minAum": MIN_AUM, "minInvestors": MIN_INVESTORS, "okGrades": OK_GRADES, "maxCorr": MAX_CORR,
             "minW": MIN_W, "maxW": MAX_W, "spikeShare": SPIKE_SHARE, "spikeZ": SPIKE_Z, "spikeDay": SPIKE_DAY,
+            "change": anchor.CHANGE,
             "periodMonths": PERIOD_MONTHS, "bankBonus": BANK_BONUS, "stayBonus": STAY_BONUS,
             "taxAware": {"on": TAX_AWARE, "persist": TAX_PERSIST, "horizon": TAX_HORIZON},
             "ppfStopaj": PPF_STOPAJ, "stopajSchedule": tax.schedule_text(), "banks": sorted(BANK_FOUNDERS),

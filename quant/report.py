@@ -35,7 +35,7 @@ def _entry(key: str, label: str, kind: str, dates: list[str], model: list, bench
     return {"key": key, "label": label, "kind": kind, "dates": dates, "series": series}
 
 
-DAILY_MONTHS = 39  # Model Simülasyonu grafiği en fazla 3 yıl geriye bakar (+3 ay pay)
+DAILY_MONTHS = 39  # Portföyüm ve Modeller grafiği en fazla 3 yıl geriye bakar (+3 ay pay)
 
 
 def _daily(entries: list[tuple[str, dict]], bench: pd.DataFrame) -> dict | None:

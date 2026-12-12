@@ -16,7 +16,7 @@ const ACCESS = {
 };
 const COLORS = { model: "var(--brand-3)", universe: "var(--text-dim)", gold: "var(--c7, #ca8a04)", usd: "var(--c4)", tufe: "var(--c2)", ppf: "var(--c6)" };
 const LABELS = { gold: "Gram altın", usd: "Dolar/TL", tufe: "TÜFE", ppf: "PPF ortalaması (yatırım fonu)" };
-const SLICE = ["#0f766e", "#2563eb", "#ca8a04", "#7c3aed", "#db2777", "#0891b2"];
+const SLICE = Array.from({ length: 6 }, (_, i) => `var(--s${i + 1})`);  // sepet dilimleri; renkler temadan gelir
 const PERIODS = [["1a", "1A", 1], ["3a", "3A", 3], ["6a", "6A", 6], ["1y", "1Y", 12], ["2y", "2Y", 24], ["3y", "3Y", 36], ["5y", "5Y", 60]];
 const COLUMNS = [
   { key: "rk", label: "Sıra", get: (f) => f.rk },
@@ -399,6 +399,9 @@ const benchCum = (bt, key, months) => {
   return a && b && bt.dates.length - 1 > i0 ? (b / a - 1) * 100 : null;
 };
 
+// Geçmiş testin uzunluğu (ay); test 5 yıldan kısaysa "5Y" düğmesinin adı "Tümü" olur
+const testMonths = (bt) => (Date.parse(bt.dates[bt.dates.length - 1]) - Date.parse(bt.dates[0])) / (30.44 * 86400000);
+
 function basketHtml(p, idp, m) {
   const bt = p.backtest;
   const months = p.history.map((h) => h.date);
@@ -451,7 +454,7 @@ function basketHtml(p, idp, m) {
 
   ${bt.available ? `<section class="card">
     <div class="card-head"><h2>BES modelleri geçmişte nasıl sonuç verdi?</h2>
-      <div class="seg" id="${idp}Period">${PERIODS.map(([k, l]) => `<button data-p="${k}" aria-pressed="${k === state.period}">${l}</button>`).join("")}</div></div>
+      <div class="seg" id="${idp}Period">${PERIODS.map(([k, l, mo]) => `<button data-p="${k}" aria-pressed="${k === state.period}">${mo > testMonths(bt) + 1 ? "Tümü" : l}</button>`).join("")}</div></div>
     <div class="chart" id="${idp}Chart"></div>
     <p class="chart-note dim" id="${idp}Range"></p>
     <div class="table-wrap"><table id="${idp}Stats"></table></div>

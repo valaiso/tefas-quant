@@ -1,4 +1,5 @@
 import { esc, num, dateTR, COMPONENT_LABELS, RETURN_LABELS } from "../util.js";
+import { themeCardHtml, bindThemeCard } from "../theme.js";
 
 export function render(app, _route, store) {
   const c = store.meta.config;
@@ -104,5 +105,7 @@ export function render(app, _route, store) {
       <li>Sınırlar: Sıralama geçmiş fiyatlara dayanır; kredi, likidite ve operasyonel riskleri tam yansıtmaz.
         Yatırım tavsiyesi değildir.</li>
     </ul>
-  </section>`;
+  </section>
+  ${themeCardHtml()}`;
+  bindThemeCard(app);
 }

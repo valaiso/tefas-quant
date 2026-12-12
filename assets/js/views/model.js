@@ -5,7 +5,7 @@ import { portfolioSeries } from "./personal.js";
 
 const COLORS = {
   modelNet: "var(--brand-3)", model: "var(--brand-3)", ppfNet: "var(--c6)", ppf: "var(--c6)",
-  peer: "#7c3aed", equity: "#db2777", gold: "var(--c7, #ca8a04)", tufe: "var(--c2)", usd: "var(--c4)",
+  peer: "var(--c5)", equity: "var(--c8)", gold: "var(--c7, #ca8a04)", tufe: "var(--c2)", usd: "var(--c4)",
 };
 const LABELS = {
   ppfNet: "PPF (vergi sonrası, test boyunca tutulsa)", ppf: "PPF ortalaması (vergi öncesi)",
@@ -16,11 +16,11 @@ const SERIES_ORDER = ["modelNet", "model", "ppfNet", "ppf", "peer", "equity", "g
 // Profiller karşılaştırılabilsin diye başta yalnızca üç profilin vergi sonrası çizgisi, vergi sonrası PPF ve TÜFE açık;
 // diğerleri açıklamadan açılır.
 const HIDDEN_AT_START = ["model", "ppf", "peer", "equity", "gold", "usd"];
-const PROFILE_COLORS = { guvenli: "#0b7a45", dengeli: "#1f5fbf", atak: "#db2777" };
+const PROFILE_COLORS = { guvenli: "var(--p-safe)", dengeli: "var(--p-mid)", atak: "var(--p-risk)" };
 const OTHER_PREFIX = "other:";
 const DASHED = new Set(["model", "ppf"]);
 const seriesName = (k, p) => k === "modelNet" ? `${p.label} model (vergi ve valör sonrası)` : k === "model" ? `${p.label} model (vergi öncesi)` : LABELS[k] || k;
-const SLICE = ["#0f766e", "#2563eb", "#ca8a04", "#7c3aed", "#db2777", "#0891b2", "#65a30d", "#ea580c", "#475569", "#9333ea"];
+const SLICE = Array.from({ length: 10 }, (_, i) => `var(--s${i + 1})`);  // sepet dilimleri; renkler temadan gelir
 const PERIODS = [["3a", "3A", 3], ["6a", "6A", 6], ["1y", "1Y", 12], ["2y", "2Y", 24], ["3y", "3Y", 36], ["5y", "5Y", 60]];
 const ORDER = ["guvenli", "dengeli", "atak"];
 const TONE = { guvenli: "safe", dengeli: "mid", atak: "risk" };
@@ -217,11 +217,11 @@ export async function render(app, _route, store) {
     const p = m.profiles[key];
     const basket = p.basket;
     const bt = p.backtest;
-    // Geçmiş testin uzunluğu (ay); daha uzun dönem düğmeleri pasif, seçili dönem buna sığmıyorsa en uzun uygun döneme iner
+    // Geçmiş testin uzunluğu (ay); yalnızca teste sığan dönemlerin düğmesi gösterilir, seçili dönem sığmıyorsa en uzun uygun döneme iner
     const testMonths = bt.available ? (Date.parse(bt.dates[bt.dates.length - 1]) - Date.parse(bt.dates[0])) / (30.44 * 86400000) : 0;
-    if (bt.available && PERIODS.find(([k]) => k === state.period)[2] > testMonths + 1) {
-      state.period = [...PERIODS].reverse().find(([, , mo]) => mo <= testMonths + 1)?.[0] || PERIODS[0][0];
-    }
+    const periods = PERIODS.filter(([, , mo], i) => i === 0 || mo <= testMonths + 1);
+    const missing = PERIODS.filter((x) => !periods.includes(x)).map(([, l]) => l);
+    if (!periods.some(([k]) => k === state.period)) state.period = periods[periods.length - 1][0];
     const months = p.history.map((h) => h.date);
     if (!state.month[key] || !months.includes(state.month[key])) state.month[key] = months[months.length - 1];
 
@@ -285,13 +285,11 @@ export async function render(app, _route, store) {
 
     ${bt.available ? `<section class="card">
       <div class="card-head"><h2>${esc(p.label)} model geçmişte nasıl sonuç verdi?</h2>
-        <div class="seg" id="mdlPeriod">${PERIODS.map(([k, l, mo]) => {
-          const off = mo > testMonths + 1;
-          return `<button data-p="${k}" aria-pressed="${k === state.period}" ${off ? `disabled title="Geçmiş test ${num(testMonths / 12, 1)} yıl; bu dönem için veri yok"` : ""}>${l}</button>`;
-        }).join("")}</div>
+        <div class="seg" id="mdlPeriod">${periods.map(([k, l]) => `<button data-p="${k}" aria-pressed="${k === state.period}">${l}</button>`).join("")}</div>
       </div>
       <div class="chart" id="mdlChart"></div>
       <p class="chart-note dim" id="mdlRange"></p>
+      ${missing.length ? `<p class="chart-note dim">${esc(missing.join(" ve "))} sonucu yok: TEFAS 5 yıllık fiyat veriyor, ilk 2 yılı fon seçimi için gerekiyor; geriye ${num(testMonths / 12, 1)} yıllık test kalıyor.</p>` : ""}
       <div class="kpi-row attr-row" id="mdlAttr"></div>
       ${bt.context?.fundPct != null ? contextBox(p) : ""}
       ${p.robust ? robustBox(p) : ""}

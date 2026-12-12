@@ -1,0 +1,83 @@
+/* Renk temaları (Portföy Analiz ile aynı dört tema). Seçim Metodoloji sayfasının en altında yapılır, js/theme.js uygular.
+   Siyah temalarda <html data-theme="dark" data-palette="grafit|yesil|mor">; Mavi temada data-palette yoktur ve
+   style.css'teki renkler (açık / koyu) aynen geçerlidir. Zemin, vurgu ve sınıf renkleri Analiz'den gelir; aynı grafikte
+   buluşan çizgiler (model: --p-*, PPF --c6, TÜFE --c2; simülasyon: --brand-3, --c6, --c7, --c2, --c4) renk körlüğü
+   denetiminden birlikte geçirildi, tek tek değiştirilirse karışabilir. */
+
+/* Grafit: ana tema. Düz siyah-gri zemin, mavi vurgu */
+html[data-theme="dark"][data-palette="grafit"], .theme-preview[data-palette="grafit"] {
+  --bg: #0f0f0f; --surface: #191919; --surface-2: #222222; --border: #2c2c2c;
+  --text: #f2f2f2; --text-dim: #a0a0a0; --accent: #6492e8; --accent-soft: #1b2438;
+  --accent-fill: #3a70cc; --on-accent: #ffffff;
+  --up: #4caf50; --up-soft: #17271a; --down: #e26a63; --down-soft: #2f1b1a; --warn: #d9a441; --warn-soft: #2a2214;
+  --brand: #191919; --brand-2: #191919; --brand-3: #4c94ec;
+  --c1: #4c94ec; --c2: #c9501f; --c3: #d3505d; --c4: #0b936b; --c5: #967ceb; --c6: #2fb3c6; --c7: #ca8f12; --c8: #c85291;
+  --s1: #4c94ec; --s2: #e36935; --s3: #24ab7e; --s4: #ca8f12; --s5: #c85291; --s6: #3d9a45; --s7: #967ceb; --s8: #d3505d;
+  --pc-mid: #6492e8; --pc-risk: #e36935;
+  --hero: #191919; --hero-box: #222222; --hero-line: #2f2f2f;
+}
+
+/* Yeşil: yeşile çalan siyah zemin, zümrüt yeşili vurgu */
+html[data-theme="dark"][data-palette="yesil"], .theme-preview[data-palette="yesil"] {
+  --bg: #070c0a; --surface: #0f1714; --surface-2: #17221d; --border: #21312a;
+  --text: #e8f3ee; --text-dim: #92a89e; --accent: #16a886; --accent-soft: #0c2a22;
+  --accent-fill: #16a886; --on-accent: #04140f;
+  --up: #6fc24a; --up-soft: #18260f; --down: #ef6a6a; --down-soft: #2d1717; --warn: #dba23a; --warn-soft: #2a2210;
+  --brand: #05221a; --brand-2: #0a4534; --brand-3: #17a478;
+  --c1: #17a478; --c2: #c9501f; --c3: #cc4a57; --c4: #967ceb; --c5: #468de5; --c6: #2fb3c6; --c7: #ca8f12; --c8: #c14c8b;
+  --s1: #17a478; --s2: #468de5; --s3: #dc632e; --s4: #c14c8b; --s5: #ca8f12; --s6: #cc4a57; --s7: #9076e4; --s8: #36933f;
+  --pc-mid: #5b9ae8; --pc-risk: #e8763f;
+  --hero: linear-gradient(135deg, #05221a 0%, #0a4534 55%, #0f7a5c 100%);
+  --hero-box: rgba(255,255,255,.08); --hero-line: rgba(255,255,255,.16);
+}
+
+/* Mor: mora çalan siyah zemin, mor vurgu */
+html[data-theme="dark"][data-palette="mor"], .theme-preview[data-palette="mor"] {
+  --bg: #0b0912; --surface: #15111f; --surface-2: #1f1a2e; --border: #2e2743;
+  --text: #eeeaf8; --text-dim: #a39abd; --accent: #9a7ff2; --accent-soft: #241b42;
+  --accent-fill: #7a5fd0; --on-accent: #ffffff;
+  --up: #3fbf85; --up-soft: #10281e; --down: #f2686f; --down-soft: #32171d; --warn: #dfa544; --warn-soft: #2d2213;
+  --brand: #1a0f38; --brand-2: #3a2180; --brand-3: #9076e4;
+  --c1: #9076e4; --c2: #c9501f; --c3: #cc4a57; --c4: #0b936b; --c5: #468de5; --c6: #2fb3c6; --c7: #ca8f12; --c8: #c14c8b;
+  --s1: #9076e4; --s2: #dc632e; --s3: #11a19b; --s4: #cc4a57; --s5: #468de5; --s6: #ca8f12; --s7: #c14c8b; --s8: #36933f;
+  --pc-mid: #6aa0ea; --pc-risk: #e8763f;
+  --hero: linear-gradient(135deg, #1a0f38 0%, #3a2180 55%, #7a3fc4 100%);
+  --hero-box: rgba(255,255,255,.09); --hero-line: rgba(255,255,255,.18);
+}
+
+/* Üç siyah temada ortak */
+html[data-theme="dark"][data-palette] {
+  --brand-text: var(--accent); --pc-safe: #57b35a;
+  --p-safe: #57b35a; --p-mid: #3f7fdc; --p-risk: #c85291;   /* Güvenli, Dengeli, Atak çizgileri */
+  --s9: var(--text-dim); --s10: var(--brand-3); --on-slice: #000;
+  --shadow: 0 1px 2px rgba(0,0,0,.25), 0 8px 24px rgba(0,0,0,.18);
+}
+html[data-palette] .signal { color: color-mix(in srgb, var(--g) 68%, #fff); }
+html[data-palette] .fund-hero .signal { color: color-mix(in srgb, var(--g) 62%, #000); }
+/* Gece/gündüz düğmesi yalnızca Mavi temada işe yarar. */
+html[data-palette] #themeBtn { display: none; }
+
+/* Grafit düzdür: degrade ve desen yok. */
+html[data-palette="grafit"] :is(.hero, .fund-hero, .method-intro.card) { border: 1px solid var(--border); }
+html[data-palette="grafit"] :is(.hero, .fund-hero)::after { display: none; }
+html[data-palette="grafit"] :is(.leader, .bt-kpi) { border-top-width: 2px; }
+
+/* Metodoloji → Tema: küçük önizlemeli seçenekler */
+.theme-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 760px; }
+.theme-option {
+  display: grid; gap: 9px; padding: 8px 8px 10px; border-radius: 12px; cursor: pointer; text-align: center;
+  background: var(--surface); border: 1px solid var(--border); color: var(--text); font: inherit; font-size: .875rem; font-weight: 650;
+}
+.theme-option:hover { background: var(--surface-2); }
+.theme-option[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.theme-option[aria-pressed="true"] .theme-name::before { content: "✓ "; color: var(--accent); }
+.theme-preview { display: grid; gap: 6px; padding: 9px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); }
+.theme-preview i { display: block; border-radius: 4px; }
+.theme-preview .tp-hero { height: 30px; background: var(--hero); border: 1px solid var(--border); }
+.theme-preview .tp-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 5px; }
+.theme-preview .tp-row i { height: 8px; background: var(--brand-3); }
+.theme-preview .tp-row i:nth-child(2) { background: var(--c2); }
+.theme-preview .tp-row i:nth-child(3) { background: var(--c6); }
+.theme-preview .tp-card { height: 18px; background: var(--surface); border: 1px solid var(--border); }
+.theme-mode { margin-top: 14px; max-width: 220px; }
+@media (max-width: 640px) { .theme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }

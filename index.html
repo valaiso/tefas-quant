@@ -1,18 +1,32 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-theme="dark" data-palette="grafit">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="TEFAS yatırım fonlarını kendi puanlama ve cezalandırma yöntemimizle kategori içinde sıralayan kantitatif analiz paneli.">
-<meta name="theme-color" content="#0b2a5b">
+<meta name="theme-color" content="#0f0f0f">
 <title>TEFAS Quant</title>
 <link rel="icon" type="image/png" href="assets/img/logo-64.png">
 <link rel="apple-touch-icon" href="assets/img/logo-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="TEFAS Quant">
+<script>
+  // Seçili tema sayfa çizilmeden uygulanır; kaydı js/theme.js yazar ("mavi|auto"). Kayıt yoksa Grafit kalır.
+  (function () {
+    var saved = [], root = document.documentElement;
+    try { saved = (localStorage.getItem("tq-tema-v1") || "").split("|"); } catch (e) {}
+    if (saved[0] === "yesil" || saved[0] === "mor") root.setAttribute("data-palette", saved[0]);
+    else if (saved[0] === "mavi") {
+      root.removeAttribute("data-palette");
+      if (saved[1] === "light" || saved[1] === "dark") root.setAttribute("data-theme", saved[1]);
+      else root.removeAttribute("data-theme");
+    }
+  })();
+</script>
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/themes.css">
 </head>
 <body>
 <a class="skip-link" id="skipLink" href="#app">İçeriğe geç</a>
@@ -72,7 +86,7 @@
         <div class="topbar-actions">
           <button id="pushBtn" class="icon-btn push-btn" type="button" aria-label="Aylık rapor bildirimleri"></button>
           <button id="refreshBtn" class="icon-btn" type="button" title="Verileri yenile ve denetle" aria-label="Verileri yenile ve denetle">↻</button>
-          <button id="themeBtn" class="icon-btn" type="button" title="Tema değiştir" aria-label="Tema değiştir">◐</button>
+          <button id="themeBtn" class="icon-btn" type="button" title="Açık / koyu görünüm" aria-label="Açık / koyu görünüm">◐</button>
         </div>
       </div>
     </header>

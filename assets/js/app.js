@@ -1,6 +1,7 @@
 // TEFAS Quant - uygulama girişi: veri yükleme, yönlendirme, tema, arama
 import { esc, dateTR, toast } from "./util.js";
 import { initPush } from "./push.js";
+import { applyTheme, toggleMode } from "./theme.js";
 import * as overview from "./views/overview.js";
 import * as ranking from "./views/ranking.js";
 import * as fund from "./views/fund.js";
@@ -117,20 +118,8 @@ async function render() {
 document.getElementById("skipLink")?.addEventListener("click", (e) => { e.preventDefault(); app.focus(); });
 
 // ----------------------------------------------------------------- tema
-const THEME_KEY = "tq-theme";
-function applyTheme(t) {
-  if (t) document.documentElement.dataset.theme = t;
-  else delete document.documentElement.dataset.theme;
-}
-try { applyTheme(localStorage.getItem(THEME_KEY)); } catch { /* özel pencere */ }
-document.getElementById("themeBtn").addEventListener("click", () => {
-  const dark = document.documentElement.dataset.theme
-    ? document.documentElement.dataset.theme === "dark"
-    : matchMedia("(prefers-color-scheme: dark)").matches;
-  const next = dark ? "light" : "dark";
-  applyTheme(next);
-  try { localStorage.setItem(THEME_KEY, next); } catch { /* yok say */ }
-});
+applyTheme();
+document.getElementById("themeBtn").addEventListener("click", toggleMode);
 
 window.addEventListener("hashchange", render);
 

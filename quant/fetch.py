@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import config
 from .db import meta_get, meta_set
-from .tefas import Tefas
+from .tefas import UNAVAILABLE, Tefas
 
 KIND = "YAT"  # TEFAS Quant yatırım fonlarını sıralar
 BES_KIND = "EMK"  # bireysel emeklilik fonları (BES sekmesi)
@@ -298,13 +298,17 @@ def _backfill(conn: sqlite3.Connection, client: Tefas, kind: str, cutoff: dt.dat
 
 
 def update(conn: sqlite3.Connection, delay: float = 3.0, full: bool = False,
-           budget_min: float | None = None) -> None:
+           budget_min: float | None = None, stored_ok: bool = False) -> bool:
     """Önce güncel günleri, sonra eksik geçmişi (yeniden eskiye) çeker.
 
     Yatırım fonları (YAT) önce gelir; BES (EMK) fonları onun ardından ve
     hatası siteyi durdurmadan çekilir. budget_min verilirse geçmiş doldurma bu
     süre dolunca durur; site yine de güncel fiyatla yayınlanır, kalan geçmiş
     sonraki çalışmalarda tamamlanır.
+
+    stored_ok: TEFAS'a ulaşılamazsa (bakım, kesinti) hata yerine False döner ve site
+    kayıtlı son fiyatlarla üretilir. Yalnızca kod değişikliği yayınlanırken kullanılır;
+    fiyat turlarında verilmez, yoksa eski fiyat yeni gibi yayınlanır. Depo boşsa hata yükselir.
     """
     started = time.monotonic()
     out_of_time = lambda: budget_min is not None and time.monotonic() - started > budget_min * 60  # noqa: E731
@@ -317,8 +321,16 @@ def update(conn: sqlite3.Connection, delay: float = 3.0, full: bool = False,
         conn.commit()
     client = Tefas(delay=delay)
 
-    # 1) Güncel günler
-    recent = _recent(conn, client, KIND, today, cutoff)
+    # 1) Güncel günler. Her pencere tek seferde yazıldığı için kesintide yarım gün kalmaz.
+    last = conn.execute(f"SELECT MAX(date) FROM {TABLES[KIND][0]}").fetchone()[0]
+    try:
+        recent = _recent(conn, client, KIND, today, cutoff)
+    except UNAVAILABLE as exc:
+        if not (stored_ok and last):
+            raise
+        last = conn.execute(f"SELECT MAX(date) FROM {TABLES[KIND][0]}").fetchone()[0]
+        print(f"::warning::TEFAS'a ulaşılamadı ({exc}); site kayıtlı son fiyatlarla ({last}) üretiliyor.", flush=True)
+        return False
     try:
         bes_recent = _recent(conn, client, BES_KIND, today, cutoff)
     except Exception as exc:  # noqa: BLE001
@@ -333,3 +345,4 @@ def update(conn: sqlite3.Connection, delay: float = 3.0, full: bool = False,
     archive_categories(conn, today)
     sync_fvt(conn, today, force=full)
     prune(conn, today)
+    return True

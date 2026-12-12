@@ -7,6 +7,7 @@ Kullanım
     python scripts/update.py --full        # tüm pencereyi baştan çek
     python scripts/update.py --skip-fetch  # yalnızca skor ve site
     python scripts/update.py --budget-min 20  # geçmiş doldurmayı 20 dk ile sınırla
+    python scripts/update.py --stored-ok   # TEFAS kapalıysa kayıtlı son fiyatlarla üret (kod yayını)
 """
 from __future__ import annotations
 
@@ -30,6 +31,8 @@ def main() -> int:
     parser.add_argument("--budget-min", type=float, default=None,
                         help="Geçmiş doldurma için azami dakika (CI'da ilk kurulumu böler)")
     parser.add_argument("--skip-fetch", action="store_true")
+    parser.add_argument("--stored-ok", action="store_true",
+                        help="TEFAS'a ulaşılamazsa siteyi kayıtlı son fiyatlarla üret (kod değişikliği yayını)")
     parser.add_argument("--kap-budget-min", type=float, default=12.0,
                         help="KAP Portföy Dağılım Raporu taraması için azami dakika (0: atla)")
     args = parser.parse_args()
@@ -37,7 +40,7 @@ def main() -> int:
     started = time.time()
     conn = open_db(args.db)
     if not args.skip_fetch:
-        fetch.update(conn, delay=args.delay, full=args.full, budget_min=args.budget_min)
+        fetch.update(conn, delay=args.delay, full=args.full, budget_min=args.budget_min, stored_ok=args.stored_ok)
         if args.kap_budget_min > 0:
             try:
                 # Yalnızca halka açık fonlar (nitelikli / serbest zaten en fazla B); önce son notu A+ / A olanlar

@@ -61,6 +61,8 @@ jobs:
         with:
           python-version: '3.12'
       - id: karar
+        # Kod değişikliği (push) bu karara bakmadan derlenir; TEFAS kapalıysa yayını bu adım durdurmasın.
+        continue-on-error: ${{ github.event_name == 'push' }}
         env:
           SITE_URL: ${{ format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
           PYTHONIOENCODING: utf-8
@@ -113,13 +115,15 @@ jobs:
       # Geçmiş doldurma 20 dakikayla sınırlı: ilk kurulumda 5 yıl birkaç
       # çalışmaya yayılır ama site her seferinde güncel fiyatla yayınlanır.
       # Her 28 günlük parça hemen kaydedildiği için kesintide ilerleme kaybolmaz.
+      # push: TEFAS bakımdaysa kod değişikliği kayıtlı son fiyatlarla yayınlanır (--stored-ok). Fiyat turlarında
+      # bu seçenek yoktur: TEFAS'a ulaşılamazsa tur başarısız olur, eski fiyat yeni gibi yayınlanmaz.
       - name: Veriyi güncelle, skorla, siteyi üret
         timeout-minutes: 48
         env:
           PYTHONIOENCODING: utf-8
           # TÜFE için TCMB EVDS anahtarı (yoksa Portföy Analiz yayınındaki seri kullanılır)
           EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
-        run: python scripts/update.py --delay 3.0 --budget-min 20 --kap-budget-min 12 ${{ github.event.inputs.full == 'true' && '--full' || '' }}
+        run: python scripts/update.py --delay 3.0 --budget-min 20 --kap-budget-min 12 ${{ github.event_name == 'push' && '--stored-ok' || '' }} ${{ github.event.inputs.full == 'true' && '--full' || '' }}
 
       - name: Veri deposunu kaydet
         if: always()

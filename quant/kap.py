@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS kap_portfolio (
     top5 REAL,
     top_name TEXT,
     coverage REAL,
-    checked_at TEXT
+    checked_at TEXT,
+    holdings_v INTEGER
 );
 -- Raporun hisse satırları (ISIN'e göre toplanmış): fonlar arası çakışma ve hisseden fona arama
 CREATE TABLE IF NOT EXISTS kap_holdings (

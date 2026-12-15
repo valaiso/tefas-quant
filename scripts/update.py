@@ -93,12 +93,19 @@ def main() -> int:
               + ", ".join(f"{b['c']} %{b['w']}" for b in p["basket"])
               + f" · geçmiş %{st.get('total')}", flush=True)
     # BES: ayrı skorlama ve uzun vadeli şirket modelleri; hatası siteyi durdurmaz
-    bm = None
+    bm, bench_bes = None, None
     try:
         bres = bes.run(conn)
         if bres is not None:
             export.write_bes(bres, Path(args.out))
-            bm = bes.model_run(bres, bench)
+            # BES geçmiş testi sabit günden başlar (bes.TEST_START); kıyaslar (TÜFE, altın, dolar, PPF) o günü de kapsamalı
+            bench_bes = bench
+            mp = bres["model_panel"]["price"]
+            if len(mp) and mp.index[0] < bench.index[0]:
+                print(f"[kıyas] BES testi için {mp.index[0].date()} başlangıçlı kıyaslar", flush=True)
+                bench_bes = benchmarks.collect(scoring.load_panel(conn, "prices", start=mp.index[0].strftime("%Y-%m-%d"))["price"],
+                                               funds["category"])
+            bm = bes.model_run(bres, bench_bes)
             export.write_json(Path(args.out) / "data" / "bes_model.json", bm)
             bb = (bm.get("befas") or {}).get("basket", [])
             print(f"[bes model] BEFAS sepeti: " + ", ".join(f"{x['c']} %{x['w']}" for x in bb)
@@ -107,7 +114,7 @@ def main() -> int:
         import traceback
         traceback.print_exc()
         print(f"[bes] üretilemedi: {exc}", flush=True)
-    rp = report.build(mdl, bm, bench)
+    rp = report.build(mdl, bm, bench, bes_bench=bench_bes)
     export.write_json(Path(args.out) / "data" / "model_report.json", rp)
     print(f"[model rapor] {', '.join(m['label'] + ' ' + str(len(m['dates'])) + ' nokta' for m in rp['models'])}", flush=True)
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

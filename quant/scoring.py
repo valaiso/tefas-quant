@@ -31,11 +31,15 @@ QUALIFIED_RE = re.compile(r"SERBEST|N[İI]TEL[İI]KL[İI]|G[İI]R[İI][ŞS][İI]
 
 # =================================================================== veri
 
-def load_panel(conn: sqlite3.Connection, table: str = "prices") -> dict[str, pd.DataFrame]:
-    """Son HISTORY_YEARS yıl (+ tampon). Daha eski fiyatlar veritabanında arşiv olarak durur, skora girmez."""
+def load_panel(conn: sqlite3.Connection, table: str = "prices", start: str | None = None) -> dict[str, pd.DataFrame]:
+    """Son HISTORY_YEARS yıl (+ tampon). Daha eski fiyatlar veritabanında arşiv olarak durur, skora girmez.
+    start verilirse pencere o günden başlar (sabit başlangıçlı geçmiş testleri arşivi de okur)."""
     hi = conn.execute(f"SELECT MAX(date) FROM {table}").fetchone()[0]
-    lo = ((pd.Timestamp(hi) - pd.Timedelta(days=config.HISTORY_YEARS * 365 + config.RETENTION_BUFFER_DAYS)).strftime("%Y-%m-%d")
-          if hi else "0000-00-00")
+    if start is not None:
+        lo = start
+    else:
+        lo = ((pd.Timestamp(hi) - pd.Timedelta(days=config.HISTORY_YEARS * 365 + config.RETENTION_BUFFER_DAYS)).strftime("%Y-%m-%d")
+              if hi else "0000-00-00")
     df = pd.read_sql(f"SELECT date, code, price, shares, investors, size FROM {table} WHERE date >= ?", conn, params=(lo,))
     df["date"] = pd.to_datetime(df["date"])
     panel = {

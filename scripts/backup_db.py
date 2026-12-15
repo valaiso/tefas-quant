@@ -39,7 +39,7 @@ TABLES = {
     "fee_history": {"code", "date", "fee", "stopaj"},
     "category_history": {"code", "date", "category", "src"},
     "kap_portfolio": {"code", "disclosure_index", "period", "publish_date", "n_stocks", "equity", "max_w", "top3", "top5",
-                      "top_name", "coverage", "checked_at"},
+                      "top_name", "coverage", "checked_at", "holdings_v"},
     "kap_holdings": {"code", "key", "name", "w"},
     "kap_ter": {"code", "period", "months", "ter", "ter_net", "max_ter", "mgmt_share", "publish_date", "disclosure_index"},
     "meta": {"key", "value"},

@@ -8,7 +8,14 @@ import { bindSort, showSort } from "./common.js";
 
 const PAGE = 50;
 const TEFAS = (c) => `https://www.tefas.gov.tr/FonAnaliz.aspx?FonKod=${encodeURIComponent(c)}`;
-const chip = (c) => `<a class="code-chip" href="#/bes/${encodeURIComponent(c)}" title="Fon detayı">${esc(c)}</a>`;
+const chip = (c) => (c === "PPF"
+  ? `<span class="code-chip" title="Para piyasası fonu (kendi emeklilik şirketinin) · trend kuralı">PPF</span>`
+  : `<a class="code-chip" href="#/bes/${encodeURIComponent(c)}" title="Fon detayı">${esc(c)}</a>`);
+// Sepet özeti: fon sayısı ve trend kuralıyla para piyasasına geçen pay
+const basketSummary = (p) => {
+  const n = p.basket.filter((b) => !b.ppf).length, w = p.basket.filter((b) => b.ppf).reduce((a, b) => a + b.w, 0);
+  return n ? `${n} fon${w ? ` + para piyasası %${w}` : ""}` : "tamamı para piyasası";
+};
 const ACCESS = {
   DK: "Devlet katkısı fonu: katkı payı otomatik yatırılır, serbestçe seçilemez",
   OKS: "Otomatik katılım (OKS) fonu: yalnızca işveren üzerinden otomatik katılım sözleşmesinde",
@@ -385,7 +392,7 @@ function besCards(P, keys) {
       <span class="pc-label">${esc(p.label || k)}</span>
       <span class="pc-main">${st ? pct(st.total, 1) : "—"}</span>
       <span class="pc-sub">geçmiş test (${p.backtest.available ? dateTR(p.backtest.dates[0]) : "—"}'den) · en büyük düşüş ${st ? pct(st.mdd, 1) : "—"}</span>
-      <span class="pc-sub">${p.basket.length} fon · dönem başından ${pct(p.sinceEntry, 2)}</span>
+      <span class="pc-sub">${basketSummary(p)} · dönem başından ${pct(p.sinceEntry, 2)}</span>
     </button>`;
   }).join("");
 }
@@ -413,11 +420,15 @@ function basketHtml(p, idp, m, bench) {
   const ppfBeat = ust ? ust.model.total - ust.ppf.total : null;
   const bar = p.basket.map((b, i) => `<span style="width:${b.w}%;background:${SLICE[i % SLICE.length]}" title="${esc(b.c)} %${b.w}">${esc(b.c)} %${b.w}</span>`).join("");
   const tags = (b) => (b.fx ? `<span class="fx-tag">YABANCI</span>` : "") + (b.tk ? `<span class="fx-tag">TEKNOLOJİ</span>` : "")
-    + (b.fill ? `<span class="ax-tag" title="3 yıllık getirisi TÜFE'yi geçen fon 3'ten az olduğu için TÜFE'ye en yakın fonla tamamlandı">TÜFE ALTI</span>` : "")
+    + (b.ppf ? `<span class="ax-tag" title="Trend kuralı: varlık sınıfının son 12 aylık getirisi para piyasası ortalamasının gerisinde kaldı">TREND</span>` : "")
     + (b.bf ? `<span class="ax-tag" title="BEFAS'tan alınamaz (${esc(b.bf)})">ŞİRKET İÇİ</span>` : "");
   const w1 = wsum(p.basket, (b) => b.r["1y"]), w2 = wsum(p.basket, (b) => cum(b.r2, 2)), w3 = wsum(p.basket, (b) => cum(b.r["3y"], 3));
   const vol = wsum(p.basket, (b) => b.vol);
   const warnN = p.basket.filter((b) => b.warn).length;
+  const tr = p.basket.find((b) => b.ppf)?.trend;
+  const trendNote = tr ? `<div class="notice"><b>Trend kuralı:</b> ${Object.entries(tr.lagging || {}).map(([k, v]) => `${esc(k)} ${pct(v, 1)}`).join(", ")}
+      son 12 ayda BES para piyasası fonlarının ortalamasının (${pct(tr.ppf1y, 1)}) gerisinde kaldı; bu sınıflardaki fonların payı
+      kendi emeklilik şirketinin para piyasası fonuna geçti. Sınıf para piyasasını yeniden geçtiğinde pay bir sonraki kurulumda geri döner.</div>` : "";
   return `
   <section class="card">
     <div class="card-head"><h2>${esc(p.label)} sepet</h2>
@@ -451,6 +462,7 @@ function basketHtml(p, idp, m, bench) {
           <td>${pct(benchCum(bench, "tufe", 12, p.formed), 1)}</td><td>${pct(benchCum(bench, "tufe", 24, p.formed), 1)}</td><td>${pct(benchCum(bench, "tufe", 36, p.formed), 1)}</td><td colspan="3"></td></tr>
       </tfoot>
     </table></div>
+    ${trendNote}
     ${warnN ? `<div class="notice warn"><b>${warnN} fonda dönem içinde uyarı var.</b> Sepet 2 aylık dönem boyunca sabit kalır; uyarılar bir sonraki
       kurulumda (${dateTR(m.nextRebalance)}) değerlendirilir.</div>` : `<p class="chart-note dim">Bugün sepetteki fonlarda uyarı yok.</p>`}
   </section>
@@ -466,7 +478,8 @@ function basketHtml(p, idp, m, bench) {
       TÜFE ${pct(ust.tufe?.total, 1)}. PPF'ye göre ${ppfBeat >= 0 ? "önde" : "geride"}: ${num(Math.abs(ppfBeat), 1)} puan.
       Her dönem başında sepet yalnızca o gün bilinen verilerle kuruldu ve ertesi işlem günü alındı. PPF burada vergisiz gösteriliyor; normal hesapta para piyasası
       fonu kazancından bugün %17,5 stopaj kesilir, BES'te birikim boyunca kesilmez ve devlet katkısı eklenir. 2024–2026'daki çok yüksek faiz döneminde
-      (PPF yılda %50–60) uzun vadeli fonların çoğu PPF'nin gerisinde kaldı; 2022–2023'te ise hisse ve altın PPF'yi çok geride bıraktı.</div>
+      (PPF yılda %50–60) uzun vadeli fonların çoğu PPF'nin gerisinde kaldı ve trend kuralı payların çoğunu para piyasasına taşıdı; 2022–2023'te ise hisse
+      ve altın PPF'yi çok geride bıraktı. Test ${dateTR(m.rules.testStart || bt.dates[0])}'den başlayan sabit veriyle kurulur, her gün kaymaz.</div>
   </section>` : ""}
 
   ${months.length ? `<section class="card">
@@ -567,15 +580,19 @@ async function renderModel(body) {
   <section class="card">
     <div class="card-head"><h2>BES model kuralları ve vergi</h2></div>
     <ol class="rule-list">
-      <li><b>Aday:</b> devlet katkısı, OKS ve grup fonları hariç; en az 3 yıl geçmiş, ≥${num(R.minAum / 1e6, 0)}m TL, ≥${num(R.minInvestors, 0)} katılımcı;
+      <li><b>Aday:</b> devlet katkısı, OKS ve grup fonları hariç; en az ${num(R.minHistoryDays / 252, 0)} yıl geçmiş, ≥${num(R.minAum / 1e6, 0)}m TL, ≥${num(R.minInvestors, 0)} katılımcı;
         kurulum günündeki notu ${R.okGrades.join(" / ")} ve getiri anomalisi, kuyruk riski, sıcak para ya da kurucu riski bayrağı yok.</li>
-      <li><b>PPF benzeri fon yok:</b> ${R.excludedCategories.map(esc).join(", ")} kategorileri ve 1 yıllık oynaklığı %${num(R.minVol * 100, 0)}'ın altındaki fonlar alınmaz.</li>
-      <li><b>Reel getiri şartı:</b> 3 yıllık yıllık getiri TÜFE'yi geçmiş olmalı. Şartı geçen fon 3'ten azsa sepet TÜFE'ye en yakın fonlarla tamamlanır (<b>TÜFE ALTI</b> etiketi).</li>
+      <li><b>PPF benzeri fon yok:</b> ${R.excludedCategories.map(esc).join(", ")} kategorileri ve 1 yıllık oynaklığı %${num(R.minVol * 100, 0)}'ın altındaki fonlar seçilmez; sepetteki para piyasası payı yalnızca trend kuralıyla gelir.</li>
+      <li><b>Trend kuralı:</b> seçilen fonun varlık sınıfının (profile uygun fonların eşit ağırlıklı ortalaması) son ${num((R.trendDays || 252) / 21, 0)} aylık getirisi
+        BES para piyasası fonlarının ortalamasının gerisindeyse fonun payı kendi emeklilik şirketinin para piyasası fonuna geçer (<b>PPF</b>, <b>TREND</b> etiketi).
+        Seçim değişmez; sınıf para piyasasını yeniden geçince pay bir sonraki kurulumda fona döner. 12 aylık trend, literatürde en çok sınanan zaman serisi
+        momentumudur; 2022–2026 testinde üç profilde de getiriyi artırdı ve en büyük düşüşü yarıya indirdi, kazancın çoğu yüksek faiz döneminden geldi.</li>
       <li><b>Sıçrama filtresi:</b> tek aya dayalı getiri, aşırı son 3 ay, tek günde aşırı hareket ya da 1 yılda %${num(R.max1y * 100, 0)}'ün üstü yükseliş alınmaz.</li>
       <li><b>Puan (sıralama için):</b> getiri ${R.weights.ret} (1Y %${R.retWindows["1y"] * 100}, 3Y %${R.retWindows["3y"] * 100}, 5Y %${R.retWindows["5y"] * 100}),
-        reel istikrar ${R.weights.real} (12 aylık dönemlerde TÜFE'yi geçme oranı), Sharpe ${R.weights.sharpe}, 3 yıllık azami düşüş ${R.weights.mdd},
+        reel istikrar ${R.weights.real} (12 aylık dönemlerde TÜFE'yi geçme oranı), Sharpe ${R.weights.sharpe}, 2 yıllık azami düşüş ${R.weights.mdd},
         TEFAS Quant skoru ${R.weights.quant}, katılımcı sayısı ${R.weights.inv}; önceki dönem sepette olan fona +${num(R.stayBonus, 0)}.</li>
-      <li><b>Çeşitlendirme:</b> en fazla ${R.maxFunds} fon (alt sınır yok); varlık sınıfı başına en fazla ${R.perCat}, şirket başına en fazla ${R.perCompany} fon;
+      <li><b>Çeşitlendirme:</b> en fazla ${R.maxFunds} fon (Koruyucu'da ${R.profiles?.koruyucu?.maxFunds ?? R.maxFunds}; alt sınır yok); puanı ${num(R.minScore ?? 40, 0)}'ın
+        altındaki fon alınmaz (Koruyucu'da puan eşiği yok); varlık sınıfı başına en fazla ${R.perCat}, şirket başına en fazla ${R.perCompany} fon;
         haftalık getiri korelasyonu &gt; ${num(R.maxCorr, 2)} olan ikinci fon alınmaz.</li>
       <li><b>Vergi yerleşimi:</b> normal yatırım fonunda %17,5 stopajlı olan sınıflar (${(R.taxBuckets || []).map(esc).join(", ")}) BES'te birikim boyunca stopajsız
         büyüdüğü için +${num(R.taxTilt || 0, 0)} puan önceliklidir; yerli hisse yoğun fonlar normal fonda zaten %0 stopajlı olduğundan BES'te ek avantaj taşımaz.

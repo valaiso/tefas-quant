@@ -142,14 +142,26 @@ def run(conn) -> dict | None:
     scored = scored.join(funds[["name", "qualified", "category_src", "founder"]], how="left")
     print(f"[bes] {panel['price'].index[-1].date()}: {len(scored)} BES fonu skorlandı, {len(excluded)} dışlandı",
           flush=True)
-    return {"panel": panel, "funds": funds, "scored": scored, "excluded": excluded, "risk_free": rf,
-            "founder_risk": risky, "as_of": panel["price"].index[-1].strftime("%Y-%m-%d"),
+    # Model ve geçmiş testi sabit bir günden başlayan paneli (arşiv dahil) kullanır: 5 yıllık pencere her gün
+    # kaydığında testin ilk dönemleri ve onlara bağlı sepetler değişiyor, sonuç günden güne oynuyordu.
+    model_panel = scoring.load_panel(conn, "bes_prices", start=TEST_START)
+    return {"panel": panel, "model_panel": model_panel, "funds": funds, "scored": scored, "excluded": excluded,
+            "risk_free": rf, "founder_risk": risky, "as_of": panel["price"].index[-1].strftime("%Y-%m-%d"),
             "first_date": panel["price"].index[0].strftime("%Y-%m-%d")}
 
 
 # =================================================================== model
 
-MIN_FUNDS, MAX_FUNDS = 1, 6                 # alt sınır yok, en fazla 6 fon
+MIN_FUNDS, MAX_FUNDS = 1, 6                 # alt sınır yok, en fazla 6 fon (profil daraltabilir)
+MIN_SCORE = 40.0                         # sepete girmek için en düşük puan (profil değiştirebilir)
+TEST_START = "2021-11-26"                # model paneli ve geçmiş test bu günden başlar (arşivde saklanır)
+# Trend kuralı: fonun varlık sınıfının (profilin uygun fonları, eşit ağırlık) son 12 aylık getirisi BES para
+# piyasası fonlarının ortalamasının gerisindeyse fonun payı para piyasası fonuna geçer. Literatürde en çok sınanan
+# 12 aylık zaman serisi momentumu (Moskowitz, Ooi ve Pedersen 2012; Hurst, Ooi ve Pedersen 2017). Aralık 2025
+# araştırmasında (2022-12 – 2026-12, 3 veri başlangıcı, bütün kurulum takvimleri) üç profilde de getiriyi artırdı,
+# en büyük düşüşü yarıya indirdi; kazancın çoğu 2024 sonrası yüksek faiz döneminden geldi.
+TREND_DAYS = 252
+PPF_CODE = "PPF"                         # sepetteki para piyasası payı: kendi emeklilik şirketinin para piyasası fonu
 MIN_W, MAX_W, STEP = 0.10, 0.40, 0.05   # BES dağılımında fon başına %10'un altı pratik değil
 MIN_HISTORY = 504                        # 2 yıl: bugünkü sepette fonun en az bu kadar geçmişi olmalı
 EARLY_HISTORY = 252                      # geçmiş test 1 yıllık veriyle başlar (veri 5 yıl); erken dönemde mevcut pencereler kullanılır
@@ -192,7 +204,7 @@ RET_WINDOWS = {"1y": (252, 0.2), "3y": (756, 0.5), "5y": (1240, 0.3)}  # 5Y: ver
 #   buyume  : yalnızca büyüme varlıkları (altın, yerli hisse, teknoloji / yabancı); 5-10 yıl ve üstü için
 BES_PROFILES = {
     "koruyucu": {"label": "Koruyucu", "excluded": {"Para Piyasası", "Başlangıç", "Devlet Katkısı", "OKS", "Grup", "Hisse Senedi", "Kıymetli Madenler"},
-                 "min_vol": 0.0, "max_vol": 0.10, "tufe": False, "tilt": 0.0,
+                 "min_vol": 0.0, "max_vol": 0.10, "tilt": 0.0, "max_funds": 3, "min_score": 0.0,
                  "desc": "Düşük oynaklıklı borçlanma, katılım, standart ve karma fonlar; sermayeyi korumak ve enflasyona yakın kalmak için."},
     "dengeli": {"label": "Dengeli", "excluded": EXCLUDED_CATEGORIES,
                 "desc": "Çok varlıklı, altın, hisse ve teknoloji fonlarının dengeli karışımı; faiz fonları alınmaz (önceki BEFAS modeli)."},
@@ -226,7 +238,8 @@ def _metrics(px: pd.DataFrame, rf_idx: pd.Series, tufe: pd.Series | None) -> pd.
             wins += ((fr > br) & ok).astype(float)
             cnt += ok.astype(float)
         m["real_win"] = wins / cnt.replace(0, np.nan)
-        t3 = tufe.iloc[-1] / tufe.iloc[-1 - MIN_HISTORY] if len(tufe) > MIN_HISTORY else np.nan
+        n3 = RET_WINDOWS["3y"][0]
+        t3 = tufe.iloc[-1] / tufe.iloc[-1 - n3] if len(tufe) > n3 and pd.notna(tufe.iloc[-1 - n3]) else np.nan
         m["real_3y"] = (1 + m["cagr_3y"]) / (t3 ** (1 / 3)) - 1 if pd.notna(t3) else np.nan
     else:
         m["real_win"] = np.nan
@@ -345,10 +358,6 @@ def _pick(m: pd.DataFrame, wk: pd.DataFrame | None, prev: list[str] | None,
     if c.empty:
         return []
     spike = c.apply(lambda r: model._spike_reason(r, MAX_1Y), axis=1)
-    if prof.get("tufe", True):
-        tufe_ok = c["real_3y"] > 0 if c["real_3y"].notna().any() else pd.Series(True, index=c.index)
-    else:
-        tufe_ok = pd.Series(True, index=c.index)
     base = c[(c["vol"] >= prof.get("min_vol", MIN_VOL)) & (c["vol"] <= prof.get("max_vol", 9.9)) & spike.isna()].copy()
     if BES_TREND:  # deneme: 200 günlük ortalamanın altındaki ya da 6 ayda PPF gerisindeki fon alınmaz
         base = base[(base["sma_gap"].fillna(0) > 0) & (base["mom6x"].fillna(0) > 0)]
@@ -366,19 +375,14 @@ def _pick(m: pd.DataFrame, wk: pd.DataFrame | None, prev: list[str] | None,
     tilt = prof.get("tilt", TAX_TILT)
     if tilt:
         base.loc[base["bucket"].isin(TAX_ADV_BUCKETS), "score"] += tilt
-    pool = base[tufe_ok.reindex(base.index).fillna(False)].copy()
-    # TÜFE'yi geçen fon 3'ten azsa: geçemeyenlerden TÜFE'ye en yakın olanlarla tamamla (işaretli)
-    if len(pool) < MIN_FUNDS:
-        extra = base[~base.index.isin(pool.index)].sort_values(["real_3y", "score"], ascending=False)
-        extra = extra.head(MIN_FUNDS - len(pool)).copy()
-        extra["fill"] = True
-        extra["score"] = extra["score"] * 0.9
-        pool = pd.concat([pool, extra])
-        pool.attrs = {}
+    # TÜFE şartı (3 yıllık getiri TÜFE'yi geçmeli) Aralık 2025'te kaldırıldı: hesap 2 yıllık TÜFE'yi 3 yıla
+    # yayıyordu; doğru hesapla şart testte getiriyi düşürdü, yerine trend kuralı (_trend) para piyasasıyla karşılaştırır.
+    pool = base.copy()
+    max_funds, min_score = prof.get("max_funds", MAX_FUNDS), prof.get("min_score", MIN_SCORE)
     group = "bucket" if befas else "category"
     chosen, per_grp, per_co = [], {}, {}
     for code in pool.sort_values("score", ascending=False).index:
-        if len(chosen) >= MAX_FUNDS:
+        if len(chosen) >= max_funds:
             break
         g, co = pool.at[code, group], pool.at[code, "company"]
         if per_grp.get(g, 0) >= prof.get("per_cat", PER_CAT):
@@ -387,7 +391,7 @@ def _pick(m: pd.DataFrame, wk: pd.DataFrame | None, prev: list[str] | None,
             continue
         if chosen and wk[chosen].corrwith(wk[code]).max() > MAX_CORR:
             continue
-        if len(chosen) >= MIN_FUNDS and pool.at[code, "score"] < 40:
+        if len(chosen) >= MIN_FUNDS and pool.at[code, "score"] < min_score:
             break
         chosen.append(code)
         per_grp[g] = per_grp.get(g, 0) + 1
@@ -404,6 +408,38 @@ def _pick(m: pd.DataFrame, wk: pd.DataFrame | None, prev: list[str] | None,
     sel = pool.loc[chosen]
     weights = _weights(sel)
     return [{"code": k, "w": float(weights[k]), **sel.loc[k].to_dict()} for k in weights.sort_values(ascending=False).index]
+
+
+def _trend(m: pd.DataFrame, picks: list[dict], prof: dict, px: pd.DataFrame, rf_idx: pd.Series, i: int) -> list[dict]:
+    """Trend kuralı: seçilen fonun varlık sınıfının (profilin uygun fonları, eşit ağırlık) son TREND_DAYS işlem günündeki
+    getirisi BES para piyasası fonlarının ortalamasının gerisindeyse fonun payı para piyasası fonuna (PPF_CODE) geçer.
+    Seçim değişmez: bir sonraki dönemin kalma puanı seçilen fonlara verilir."""
+    if not picks or m.empty or i < TREND_DAYS:
+        return picks
+    hurdle = float(rf_idx.iloc[i] / rf_idx.iloc[i - TREND_DAYS] - 1)
+    c = m[m["befas_no"].isna() & ~m["category"].isin(prof.get("excluded", EXCLUDED_CATEGORIES))]
+    c = c[(c["vol"] >= prof.get("min_vol", MIN_VOL)) & (c["vol"] <= prof.get("max_vol", 9.9))]
+    if c.empty:
+        return picks
+    c = c[c.apply(lambda r: model._spike_reason(r, MAX_1Y), axis=1).isna()]
+    cols = [x for x in c.index if x in px.columns]
+    if not cols:
+        return picks
+    a, e = px[cols].iloc[i - TREND_DAYS], px[cols].iloc[i]
+    r = (e / a - 1).where((a > 0) & a.notna() & e.notna())
+    by_bucket = r.groupby(c.loc[cols].apply(bucket, axis=1)).mean()
+    keep, moved, lag = [], 0.0, {}
+    for f in picks:
+        rb = by_bucket.get(f.get("bucket"), np.nan)
+        if pd.notna(rb) and rb < hurdle:
+            moved += f["w"]
+            lag[f.get("bucket")] = float(rb)
+        else:
+            keep.append(f)
+    if moved <= 0:
+        return picks
+    return keep + [{"code": PPF_CODE, "w": round(moved, 4), "ppf": True, "bucket": "Para piyasası",
+                    "category": "Para Piyasası", "trend": {"ppf": hurdle, "lagging": lag}}]
 
 
 def _pick_strategic(m: pd.DataFrame, wk: pd.DataFrame | None, prev: list[str] | None) -> list[dict]:
@@ -471,19 +507,37 @@ def _universe_pool(m: pd.DataFrame) -> list[str]:
     return list(c.index[spike.isna()]) if len(c) else []
 
 
+def _ppf_row(f: dict, px: pd.DataFrame, rf_idx: pd.Series, tufe: pd.Series | None, i: int) -> dict:
+    """Trend kuralıyla para piyasasına geçen pay: kendi emeklilik şirketinin para piyasası fonu. Ölçüler BES para
+    piyasası fonlarının ortalamasından (kurulum günü)."""
+    m = _metrics(px[[PPF_CODE]].iloc[: i + 1], rf_idx.iloc[: i + 1], tufe.iloc[: i + 1] if tufe is not None else None)
+    g = m.loc[PPF_CODE]
+    lag = (f.get("trend") or {}).get("lagging") or {}
+    return {
+        "c": PPF_CODE, "n": "Para piyasası fonu (kendi emeklilik şirketinin)", "k": "Para Piyasası", "w": round(f["w"] * 100),
+        "co": "Kendi şirketin", "bk": "Para piyasası", "bf": None, "ppf": True, "score": None, "g": None, "gNow": None,
+        "fx": False, "tk": False, "fill": False,
+        "r": {k: _r(g.get(f"cagr_{k}")) for k in RET_WINDOWS}, "r2": _r(g.get("cagr_2y")), "mdd1": _r(g.get("mdd1")),
+        "real3": _r(g.get("real_3y")), "realWin": _r(g.get("real_win"), 0), "sharpe": None, "mdd": _r(g.get("mdd3")),
+        "vol": _r(g.get("vol")), "inv": None, "warn": None,
+        "trend": {"ppf1y": _r((f.get("trend") or {}).get("ppf")), "lagging": {k: _r(v) for k, v in lag.items()}},
+    }
+
+
 def _r(x, nd=2, mult=100):
     return None if x is None or pd.isna(x) else round(float(x) * mult, nd)
 
 
 def model_run(res: dict, bench: pd.DataFrame) -> dict:
-    panel, funds, scored = res["panel"], res["funds"], res["scored"]
+    panel, funds, scored = res.get("model_panel") or res["panel"], res["funds"], res["scored"]
     price = panel["price"]
     dates = price.index
     px = price.ffill()
     tufe = bench["tufe"].reindex(dates).ffill() if "tufe" in bench and bench["tufe"].notna().any() else None
-    # Risksiz kıyas: BES para piyasası fonlarının eşit ağırlıklı endeksi
+    # Risksiz kıyas: BES para piyasası fonlarının eşit ağırlıklı endeksi (trend kuralındaki para piyasası payı da bu)
     pp = [c for c in funds.index[funds["category"] == "Para Piyasası"] if c in price.columns]
     rf_idx = (1 + price[pp].pct_change(fill_method=None).clip(-0.05, 0.05).mean(axis=1).fillna(0)).cumprod() * 100
+    px[PPF_CODE] = rf_idx
 
     bt = backtest.run(panel, funds)
     scores_at = {b["signal"]: b["scores"] for b in bt.pop("_baskets")}
@@ -496,9 +550,10 @@ def model_run(res: dict, bench: pd.DataFrame) -> dict:
         unis[i], wk = _universe(price, panel, funds, rf_idx, tufe, i, scores_at.get(i))
         univ_codes[i] = _universe_pool(unis[i])
         for comp in keys:
-            prev = [f["code"] for f in history[comp][-1]["funds"]] if history[comp] else None
-            funds_i = _pick(unis[i], wk, prev, befas=True, prof=BES_PROFILES[comp])
-            history[comp].append({"i": i, "funds": funds_i})
+            prev = history[comp][-1]["picked"] if history[comp] else None
+            picks = _pick(unis[i], wk, prev, befas=True, prof=BES_PROFILES[comp])
+            funds_i = _trend(unis[i], picks, BES_PROFILES[comp], px, rf_idx, i)
+            history[comp].append({"i": i, "funds": funds_i, "picked": [f["code"] for f in picks]})
 
     flags = {}
     for code, f in scored.iterrows():
@@ -560,6 +615,9 @@ def model_run(res: dict, bench: pd.DataFrame) -> dict:
         basket = []
         for f in cur["funds"]:
             code = f["code"]
+            if code == PPF_CODE:
+                basket.append(_ppf_row(f, px, rf_idx, tufe, cur["i"]))
+                continue
             basket.append({
                 "c": code, "n": funds.at[code, "name"], "k": f.get("category"), "w": round(f["w"] * 100),
                 "co": funds.at[code, "company"], "bk": f.get("bucket"), "bf": funds.at[code, "befas_no"],
@@ -610,7 +668,9 @@ def model_run(res: dict, bench: pd.DataFrame) -> dict:
                 if b not in bench or bench[b].isna().all():
                     continue
                 s = bench[view_col(bench, b)].reindex(points).ffill()  # TÜFE: ölçüldüğü aya göre (gösterim)
-                s = s / s.iloc[0] * 100
+                if s.isna().all():
+                    continue
+                s = s / s.dropna().iloc[0] * 100  # kıyas testin başını kapsamıyorsa ilk bilinen günden
                 series[b] = [None if pd.isna(x) else round(float(x), 3) for x in s.values]
                 stats[b] = _stats(s, s.pct_change().dropna(), None)
             m_pts, m_vals = held_monthly(ws_list)
@@ -645,6 +705,8 @@ def model_run(res: dict, bench: pd.DataFrame) -> dict:
                   "maxCorr": MAX_CORR, "perCat": PER_CAT, "max1y": MAX_1Y, "stayBonus": STAY_BONUS,
                   "periodMonths": PERIOD_MONTHS, "weights": WEIGHTS, "perCompany": PER_COMPANY,
                   "taxTilt": TAX_TILT, "taxBuckets": list(TAX_ADV_BUCKETS),
-                  "weightMode": WEIGHT_MODE,
+                  "weightMode": WEIGHT_MODE, "minScore": MIN_SCORE, "trendDays": TREND_DAYS, "testStart": TEST_START,
+                  "profiles": {k: {"maxFunds": p.get("max_funds", MAX_FUNDS), "minScore": p.get("min_score", MIN_SCORE)}
+                               for k, p in BES_PROFILES.items()},
                   "retWindows": {k: w for k, (_, w) in RET_WINDOWS.items()}},
     }

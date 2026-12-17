@@ -11,9 +11,11 @@ const BENCH = [
 const MODEL_COLOR = "#1f5fbf";
 const MONTHS_LONG = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const monthLong = (iso) => `${MONTHS_LONG[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
-const pctS = (v, d = 1) => (v == null || !isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}%${num(Math.abs(v), d)}`);
-const ptsS = (v) => (v == null || !isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${num(Math.abs(v), 1)} puan`);
-const tone = (v) => (v == null || !isFinite(v) || v === 0 ? "" : v > 0 ? "up" : "down");
+// İşaret ve renk yuvarlanmış değere göre: "−0,0" ya da kırmızı "0,0" yazılmaz
+const sgn = (v, d) => (Math.round(Math.abs(v) * 10 ** d) === 0 ? 0 : Math.sign(v));
+const pctS = (v, d = 1) => (v == null || !isFinite(v) ? "—" : `${sgn(v, d) > 0 ? "+" : sgn(v, d) < 0 ? "−" : ""}%${num(Math.abs(v), d)}`);
+const ptsS = (v) => (v == null || !isFinite(v) ? "—" : `${sgn(v, 1) > 0 ? "+" : sgn(v, 1) < 0 ? "−" : ""}${num(Math.abs(v), 1)} puan`);
+const tone = (v) => (v == null || !isFinite(v) || sgn(v, 1) === 0 ? "" : v > 0 ? "up" : "down");
 
 let cache = null;
 // TÜFE açıklanan son ay (YYYY-AA); sonraki aylar son açıklanan aylık oranla tahmindir ve yıldızla gösterilir
@@ -116,21 +118,29 @@ function chart(dates, lines, H = 168, W = 764, xLabel = null) {
   </svg>`;
 }
 
-function cover(badge, title, sub, caption = "MODEL PORTFÖY RAPORU") {
+/**
+ * Sayfa başlığı: lacivert şerit (marka, rapor türü), altında başlık ve dönem; meta verilirse sağda künye
+ * ([etiket, değer] çiftleri: dönem, rapor tarihi, gizlilik).
+ */
+function cover(badge, title, sub, caption = "MODEL PORTFÖY RAPORU", meta = null) {
   return `<header class="rp-cover">
-      <div class="rp-brand"><img src="assets/img/logo.webp" alt=""><div><b>TEFAS Quant</b><span>${caption}</span></div></div>
-      <span class="rp-badge">${badge}</span>
-      <h1>${title}</h1>
-      <p class="rp-period">${sub}</p>
+      <div class="rp-band">
+        <div class="rp-brand"><img src="assets/img/logo.webp" alt=""><div><b>TEFAS Quant</b><span>${caption}</span></div></div>
+        <span class="rp-badge">${badge}</span>
+      </div>
+      <div class="rp-head">
+        <div class="rp-titles"><h1>${title}</h1><p class="rp-period">${sub}</p></div>
+        ${meta?.length ? `<dl class="rp-meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
+      </div>
     </header>`;
 }
 
 function footer(text, asOf, pageNo, total) {
   return `<footer class="rp-footer"><span>${text} Geriye dönük testtir; geçmiş getiri geleceği göstermez. Yatırım tavsiyesi değildir.</span>
-      <span>Oluşturma ${dateTR(asOf)} · Sayfa ${pageNo} / ${total}</span></footer>`;
+      <span><b>TEFAS Quant · Model Performans Raporu</b><br>${dateTR(asOf)} · Sayfa ${pageNo} / ${total}</span></footer>`;
 }
 
-const TABLE_FROM = "2024-11";  // aylık getiri tablosu bu aydan başlar; grafik ve özetler son 12 ay
+const TABLE_MONTHS = 24;  // model sayfasındaki aylık tablo: son 24 ay (sayfaya sığar); grafik ve özetler son 12 ay
 
 /** Son 12 tamamlanmış ay (süren ay hariç): seriler pencere başında 100'e çekilir. */
 function lastYear(m) {
@@ -189,7 +199,8 @@ function summaryPage(models, asOf, total) {
 
   return `<article class="rp-page">
     ${cover("AYLIK RAPOR", "Model Performans Raporu",
-      `Güvenli · Dengeli · Atak fon modelleri ve BES Koruyucu · Dengeli · Büyüme · ${monthLong(lastMonth)} sonu itibarıyla son 12 ay · getiriler vergi öncesi`)}
+      `Güvenli · Dengeli · Atak fon modelleri ve BES Koruyucu · Dengeli · Büyüme · son 12 ay · getiriler vergi öncesi`,
+      "MODEL PORTFÖY RAPORU", [["Dönem", `${monthLong(lastMonth)} sonu itibarıyla`], ["Rapor tarihi", dateTR(asOf)], ["Kapsam", `${models.length} model · ${bRows.length} kıyas`]])}
     <div class="rp-kpis mr-kpis6">${rows.map((r) => `<div class="${tone(r.m1)}"><span>${esc(r.name)} · ${MONTHS_LONG[+lastMonth.slice(5, 7) - 1]}</span>
       <b>${pctS(r.m1)}</b><em>Son 12 ayda ${pctS(r.m12)}</em></div>`).join("")}</div>
 
@@ -220,14 +231,14 @@ function summaryPage(models, asOf, total) {
       </section>`).join("")}</div>
 
     <section class="rp-block">
-      <h3><span class="rp-dot brand"></span>Hangi model hangi kıyası geçti? (son 12 ay, toplam getiri farkı)</h3>
+      <h3><span class="rp-dot brand"></span>Modellerin kıyaslara göre farkı (son 12 ay, toplam getiri, puan; artı: model önde)</h3>
       <table class="rp-table mr-beat">
         <thead><tr><th>Model</th>${BENCH.filter(([k]) => ref.series[k]).map(([, l]) => `<th class="r">${esc(l)}</th>`).join("")}</tr></thead>
         <tbody>${models.map((m) => {
           const y = lastYear(m), n2 = y.dates.length - 1, t = ret(y.series.model, 0, n2);
           return `<tr><td><b>${esc(m.label)}</b></td>${BENCH.filter(([k]) => ref.series[k]).map(([k]) => {
             const b = ret(y.series[k], 0, n2), d = t == null || b == null ? null : t - b;
-            return `<td class="r num ${tone(d)}">${d == null ? "—" : `${d >= 0 ? "✓ " : "✗ "}${ptsS(d)}`}</td>`;
+            return `<td class="r num ${tone(d)}">${d == null ? "—" : ptsS(d)}</td>`;
           }).join("")}</tr>`;
         }).join("")}</tbody>
       </table>
@@ -238,7 +249,7 @@ function summaryPage(models, asOf, total) {
 }
 
 function modelPage(m, asOf, pageNo, total) {
-  const rows = months(m).filter((r) => r.start.slice(0, 7) >= TABLE_FROM);
+  const rows = months(m).slice(-TABLE_MONTHS);
   const y = lastYear(m);
   const yFull = months(y).filter((r) => !r.partial);
   const s = y.series.model, n = s.length - 1;
@@ -253,7 +264,7 @@ function modelPage(m, asOf, pageNo, total) {
     dengeli: "Sabit dilimler: %60 para piyasası, %20 altın, %20 yabancı hisse; yılda bir dengelenir, orta oynaklık.",
     atak: "Hisse, altın ve tematik fonlar; seçilen fon ciddi bir sorun çıkmadıkça tutulur, yılda bir tam yenilenir; yüksek oynaklık.",
     bes: "BEFAS'a açık tüm şirketlerden en çok 6 fon; uzun vade (3–10 yıl), vergi avantajı yüksek varlıklara öncelik.",
-    bes_koruyucu: "Düşük oynaklıklı borçlanma, katılım, standart ve karma BES fonları; sermayeyi korumak için.",
+    bes_koruyucu: "Düşük oynaklıklı borçlanma, katılım, standart ve karma BES fonlarından en çok 3 fon; sermayeyi korumak için.",
     bes_dengeli: "Çok varlıklı, altın, hisse ve teknoloji BES fonlarının dengeli karışımı; faiz fonları alınmaz.",
     bes_buyume: "Yalnızca altın, yerli hisse ve teknoloji / yabancı BES fonları; 5–10 yıllık birikim için, kısa vadede dalgalı.",
   }[m.key] || "";
@@ -283,8 +294,8 @@ function modelPage(m, asOf, pageNo, total) {
     <div class="rp-kpis mr-kpis6">
       <div class="${tone(tot)}"><span>Son 12 ay getirisi</span><b>${pctS(tot)}</b><em>${monthLong(y.dates[0])} başından</em></div>
       <div><span>Pozitif ay (12 ay)</span><b>${pos} / ${yFull.length}</b><em>%${num((pos / Math.max(yFull.length, 1)) * 100, 0)} isabet</em></div>
-      <div class="up"><span>En iyi ay</span><b>${pctS(best?.r.model)}</b><em>${best ? monthLong(best.start) : "—"}</em></div>
-      <div class="down"><span>En kötü ay</span><b>${pctS(worst?.r.model)}</b><em>${worst ? monthLong(worst.start) : "—"}</em></div>
+      <div class="${tone(best?.r.model)}"><span>En iyi ay</span><b>${pctS(best?.r.model)}</b><em>${best ? monthLong(best.start) : "—"}</em></div>
+      <div class="${tone(worst?.r.model)}"><span>En kötü ay</span><b>${pctS(worst?.r.model)}</b><em>${worst ? monthLong(worst.start) : "—"}</em></div>
       ${longRet(24)}
       ${longRet(36)}
     </div>
@@ -308,7 +319,7 @@ function modelPage(m, asOf, pageNo, total) {
     </div>
 
     <section class="rp-block">
-      <h3><span class="rp-dot brand"></span>Aylık getiriler (%) · model ve kıyaslar · ${monthLong(TABLE_FROM + "-01")} başından bugüne</h3>
+      <h3><span class="rp-dot brand"></span>Aylık getiriler (%) · model ve kıyaslar · son ${rows.length} ay</h3>
       ${rows.some((r) => cpiEst(r.start.slice(0, 7))) ? `<p class="mr-net-note">${CPI_NOTE}</p>` : ""}
       <table class="rp-table mr-month ${rows.length > 28 ? "mr-dense" : ""}">
         <thead><tr><th>Ay</th><th class="r">${esc(m.label)}</th>${bench.map(([, l]) => `<th class="r">${esc(l)}</th>`).join("")}<th class="r">PPF'ye fark</th><th>Ayın en iyisi</th></tr></thead>
@@ -321,13 +332,13 @@ function modelPage(m, asOf, pageNo, total) {
             <td class="r num mr-model ${tone(r.r.model)}"><b>${pctS(r.r.model)}</b></td>
             ${bench.map(([k]) => `<td class="r num ${tone(r.r[k])}">${pctS(r.r[k])}${k === "tufe" && r.r[k] != null && cpiEst(r.start.slice(0, 7)) ? "*" : ""}</td>`).join("")}
             <td class="r num ${tone(dPpf)}">${ptsS(dPpf)}</td>
-            <td class="${top?.[0] === "model" ? "mr-win" : "dim"}">${top ? esc(top[0] === "model" ? "★ Model" : top[1]) : "—"}</td></tr>`;
+            <td class="${top?.[0] === "model" ? "mr-win" : "dim"}">${top ? esc(top[0] === "model" ? "Model" : top[1]) : "—"}</td></tr>`;
         }).join("")}</tbody>
       </table>
     </section>
 
     ${footer(isBes
-      ? `${esc(m.label)}: 2 ayda bir yeniden kurulan BEFAS sepeti, ara aylarda aynı sepet tutulur; fon değişikliği vergisizdir, devlet katkısı dahil değildir.`
+      ? `${esc(m.label)}: 2 ayda bir yeniden kurulan BEFAS sepeti, ara aylarda aynı sepet tutulur; fon değişikliği vergisizdir, devlet katkısı dahil değildir. Trend kuralı: fonun varlık sınıfı son 12 ayda BES para piyasası fonlarının ortalamasının gerisindeyse payı kendi şirketinin para piyasası fonuna geçer.`
       : `${esc(m.label)} model: ${{ guvenli: "her ay yeniden kurulan sepet", dengeli: "yılda bir (Aralık sonu) dengelenen sabit dilimler", atak: "her ay kontrol edilen, yılda bir tam yenilenen sepet" }[m.key] || "her ay yeniden kurulan sepet"} (T+1 alış), vergi öncesi. Normal hesapta fon satışında kazançtan stopaj kesilir.`, asOf, pageNo, total)}
   </article>`;
 }
@@ -347,7 +358,7 @@ export async function render(app, _route, store) {
         Grafiklerin üstündeki düğmelerle çizgileri açıp kapatabilirsin; PDF ekranda açık olanlarla basılır.</p></div>
     <div class="rp-actions"><button class="btn btn-primary" id="mrPrint" type="button">⤓ PDF olarak indir</button></div>
   </div>
-  <div class="rp-doc">${summaryPage(data.models, data.asOf, total)}${data.models.map((m, i) => modelPage(m, data.asOf, i + 2, total)).join("")}</div>`;
+  <div class="rp-doc rp-formal">${summaryPage(data.models, data.asOf, total)}${data.models.map((m, i) => modelPage(m, data.asOf, i + 2, total)).join("")}</div>`;
   bindToggles(app.querySelector(".rp-doc"));
   app.querySelector("#mrPrint").addEventListener("click", () => {
     const prev = document.title;

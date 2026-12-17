@@ -57,11 +57,16 @@ def _letter(rep: dict, site_url: str, with_portfolio: bool = False) -> tuple[str
         "Raporda Güvenli, Dengeli ve Atak fon modelleri ile BES Koruyucu, Dengeli ve Büyüme modellerinin aylık getirileri; para piyasası fonları "
         "ortalaması (PPF), TÜFE, gram altın, dolar/TL ve S&P 500 (TL) ile karşılaştırmalı olarak yer almaktadır. Özet "
         "bölümünde son 12 aylık dönemsel getiriler ve aylık getiri ısı haritası, model sayfalarında ise birikimli getiri, "
-        "kıyaslara göre farklar ve ay ay getiri tabloları bulunmaktadır.",
+        "kıyaslara göre farklar ve son 24 ayın aylık getiri tabloları bulunmaktadır.",
         *(["Ekte ayrıca kişisel portföyünüzün aynı döneme ait raporu ayrı bir dosya olarak yer almaktadır. Analiz'in aylık "
             "portföy raporu esas alınarak hazırlanan bu raporda para giriş ve çıkışlarından arındırılmış aylık getiriniz, reel "
             "getiriniz, değer köprüsü, dağılım, pozisyonlar ve risk göstergeleri TEFAS Quant model portföyleriyle (Güvenli, "
-            "Dengeli, Atak ve üç BES modeli) ve kıyaslarla birlikte sunulmaktadır."] if with_portfolio else []),
+            "Dengeli, Atak ve üç BES modeli) ve kıyaslarla birlikte sunulmaktadır.",
+           "Bankadaki TL tahvil ve eurobondlar portföy değerine, dağılıma ve getiriye dahil edilmiştir; kupon ve anapara "
+            "ödemeleri ödeme günlerinde yazılmış, eurobondlar ile dolar nakit her günün kuruyla Türk lirasına çevrilmiştir. "
+            "Türk lirası ve dolar nakit raporda ayrı kalemler olarak yer almaktadır. Son sayfada ayrıca Türkiye ve ABD 2 yıllık "
+            "tahvil faizleri, Türkiye eurobond 2 yıllık faizi ve Türkiye 5 yıllık CDS'inin son 24 aylık ay sonu değerleri "
+            "grafik ve tabloyla verilmektedir."] if with_portfolio else []),
         "Raporun güncel hâline aşağıdaki bağlantıdan da ulaşabilirsiniz.",
         "Bilgilerinize sunar, iyi çalışmalar dileriz.",
     ]
@@ -71,19 +76,19 @@ def _letter(rep: dict, site_url: str, with_portfolio: bool = False) -> tuple[str
     if with_portfolio:
         ek.append(f"TEFAS Quant Kişisel Portföy Raporu – {label} (PDF)")
     p_html = "".join(f'<p style="margin:0 0 14px;line-height:1.6">{t}</p>' for t in paras)
-    html = f"""<div style="font-family:Segoe UI,Arial,sans-serif;color:#12233d;max-width:620px;font-size:14px">
-  <div style="border-bottom:3px solid #1f5fbf;padding:0 0 12px;margin-bottom:18px">
-    <div style="font-size:18px;font-weight:700;color:#0b2a5b">TEFAS Quant</div>
+    html = f"""<div style="font-family:Arial,Helvetica,sans-serif;color:#0f1b2d;max-width:620px;font-size:14px">
+  <div style="border-bottom:2px solid #b08d57;padding:0 0 12px;margin-bottom:18px">
+    <div style="font-size:18px;font-weight:700;color:#0b2545">TEFAS Quant</div>
     <div style="font-size:11px;letter-spacing:.14em;color:#64748b">MODEL PORTFÖY RAPORU</div>
   </div>
   <p style="margin:0 0 4px;text-align:right;color:#475569">{date_txt}</p>
   <p style="margin:0 0 18px"><b>Konu:</b> {label} Model Performans Raporu</p>
   {p_html}
-  <p style="margin:4px 0 22px"><a href="{link}" style="display:inline-block;background:#1f5fbf;color:#fff;text-decoration:none;
-    font-weight:700;padding:10px 18px;border-radius:6px">Raporu sitede aç →</a></p>
+  <p style="margin:4px 0 22px"><a href="{link}" style="display:inline-block;background:#0b2545;color:#fff;text-decoration:none;
+    font-weight:700;padding:10px 18px;border-radius:2px">Raporu sitede aç →</a></p>
   <p style="margin:0 0 2px">Saygılarımızla,</p>
   <p style="margin:0 0 22px"><b>TEFAS Quant</b></p>
-  <p style="margin:0;padding-top:12px;border-top:1px solid #e3e9f2;font-size:11px;color:#64748b;line-height:1.5">
+  <p style="margin:0;padding-top:12px;border-top:1px solid #dfe4ea;font-size:11px;color:#5f6b7a;line-height:1.5">
     <b>Ekler:</b> {"<br>".join(f"{i + 1}. {e}" for i, e in enumerate(ek))}<br>{note}</p>
 </div>"""
     text = (f"{date_txt}\n\nKonu: {label} Model Performans Raporu\n\n" + "\n\n".join(paras)

@@ -925,6 +925,146 @@ table.bt-grades td { white-space: nowrap; }
 .pa-warn { margin: 6px 0 4px; padding: 6px 9px; font-size: 9px; line-height: 1.4; border-radius: 6px;
   background: #fff7e6; color: #8a5300; border: 1px solid #f3d29a; }
 
+/* ------------------------------------------------------- resmi rapor görünümü (e-postayla giden iki rapor)
+   Model Performans Raporu ve Kişisel Portföy Raporu: lacivert antet şeridi ve altın çizgi, sağda künye, ince çizgili
+   göstergeler, numaralı bölüm başlıkları, sade tablolar. Fon Akış Raporu eski görünümde kalır (bu sınıfı taşımaz).
+   Yazı tipi Arial ölçülerinde: yerelde Arial, e-postayı basan Linux'ta aynı ölçülerdeki Liberation Sans. */
+.rp-formal { counter-reset: rpsec; }
+.rp-formal .rp-page {
+  --rp-ink: #0f1b2d; --rp-navy: #0b2545; --rp-gold: #b08d57; --rp-dim: #5f6b7a; --rp-line: #dfe4ea; --rp-soft: #f4f6f9;
+  --rp-up: #13795b; --rp-down: #b42318; --rp-brand: #0b2545;
+  font-family: "Liberation Sans", Arial, Helvetica, sans-serif; border-radius: 2px; line-height: 1.38;
+}
+.rp-formal .rp-cover { padding: 0; background: #fff; color: var(--rp-ink); }
+.rp-formal .rp-cover::after { display: none; }
+.rp-formal .rp-band { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 28px;
+  background: var(--rp-navy); color: #fff; border-bottom: 2px solid var(--rp-gold); }
+.rp-formal .rp-brand { gap: 8px; }
+.rp-formal .rp-brand img { width: 22px; height: 22px; border-radius: 4px; box-shadow: none; }
+.rp-formal .rp-brand b { font-size: 11.5px; letter-spacing: .02em; }
+.rp-formal .rp-brand span { font-family: inherit; font-size: 6.8px; letter-spacing: .2em; opacity: .78; }
+.rp-formal .rp-badge { position: static; background: none; border: 1px solid rgba(255,255,255,.55); border-radius: 2px;
+  font-size: 7px; font-weight: 700; letter-spacing: .18em; padding: 3px 8px; }
+.rp-formal .rp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; padding: 13px 28px 10px;
+  border-bottom: 1px solid var(--rp-line); }
+.rp-formal .rp-titles { min-width: 0; }
+.rp-formal .rp-cover h1 { margin: 0 0 3px; font-size: 18.5px; font-weight: 700; letter-spacing: -.005em; color: var(--rp-navy); }
+.rp-formal .rp-period { margin: 0; font-size: 9px; color: var(--rp-dim); opacity: 1; }
+.rp-formal .rp-meta { margin: 0; flex: none; display: grid; gap: 2px; padding-left: 10px; border-left: 2px solid var(--rp-gold); }
+.rp-formal .rp-meta div { display: grid; grid-template-columns: 62px auto; gap: 8px; align-items: baseline; }
+.rp-formal .rp-meta dt { font-size: 6.8px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--rp-dim); }
+.rp-formal .rp-meta dd { margin: 0; font-size: 8.5px; font-weight: 700; color: var(--rp-ink); white-space: nowrap; }
+
+/* Göstergeler: kutu yerine ince ayraçlı tek şerit */
+.rp-formal .rp-kpis { gap: 0; margin: 0 28px; padding: 9px 0 8px; border-bottom: 1px solid var(--rp-line); }
+.rp-formal .rp-kpis > div, .rp-formal .rp-kpis.mr-kpis6 > div { background: none; border-radius: 0; border-left: 1px solid var(--rp-line);
+  padding: 1px 10px; gap: 1px; min-width: 0; }
+.rp-formal .rp-kpis > div:first-child { border-left: 0; padding-left: 0; }
+.rp-formal .rp-kpis > div.up, .rp-formal .rp-kpis > div.down { border-left-color: var(--rp-line); }
+.rp-formal .rp-kpis > div:first-child.up, .rp-formal .rp-kpis > div:first-child.down { border-left: 0; }
+.rp-formal .rp-kpis > div > span { font-size: 6.8px; letter-spacing: .11em; color: var(--rp-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-formal .rp-kpis b { font-size: 15.5px; font-weight: 700; color: var(--rp-navy); white-space: nowrap; }
+.rp-formal .rp-kpis.mr-kpis6 b { font-size: 13px; }
+.rp-formal .rp-kpis.mr-kpis6 em { white-space: normal; overflow: visible; }
+.rp-formal .rp-kpis em { font-size: 8px; color: var(--rp-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Bölüm başlıkları: 01, 02 … ve ince çizgi */
+.rp-formal .rp-block { padding: 5px 28px 0; }
+.rp-formal .rp-block > h3 { font-size: 8.5px; font-weight: 700; letter-spacing: .1em; color: var(--rp-navy); margin: 6px 0 5px; gap: 6px; }
+.rp-formal .rp-block > h3::before { counter-increment: rpsec; content: counter(rpsec, decimal-leading-zero); color: var(--rp-gold); font-weight: 700; }
+.rp-formal .rp-block > h3::after { content: ""; flex: 1; height: 1px; background: var(--rp-line); }
+.rp-formal .rp-dot { display: none; }
+
+/* Tablolar: dolu başlık yerine lacivert alt çizgi, zebra yok */
+.rp-formal .rp-table th { background: none; color: var(--rp-dim); font-size: 6.8px; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; padding: 2px 5px 3px; border-bottom: 1.5px solid var(--rp-navy); border-radius: 0 !important; }
+.rp-formal .rp-table td { border-bottom: 1px solid #edf0f4; padding: 3px 5px; }
+.rp-formal .rp-table tbody tr:nth-child(even) td { background: none; }
+.rp-formal .rp-table tr.main td { background: #eef2f7 !important; color: var(--rp-navy); }
+.rp-formal .rp-table tr.model td { color: #1d3f6e; }
+.rp-formal .rp-table tfoot td { border-top: 1.5px solid var(--rp-navy); color: var(--rp-navy); }
+.rp-formal .rp-table .mono { font-family: inherit; font-weight: 700; color: var(--rp-navy); letter-spacing: .02em; }
+.rp-formal .rp-table .bench.first td, .rp-formal .rp-table tr.model + tr.bench td { border-top: 1px solid #c3ccd8; }
+.rp-formal .mr-month td.mr-model { background: #eef2f7 !important; }
+.rp-formal .mr-month td.mr-win { color: var(--rp-navy); font-weight: 700; }
+.rp-formal .mr-tag { border-radius: 2px; color: var(--rp-navy); background: #eef2f7; border-color: #d5dde8; }
+.rp-formal .rp-grade { border-radius: 2px; }
+.rp-formal .rp-bar, .rp-formal .rp-cat-track, .rp-formal .pa-stack, .rp-formal .rp-bar i, .rp-formal .rp-cat-track i { border-radius: 1px; }
+.rp-formal .rp-bar, .rp-formal .rp-cat-track { background: #eef1f5; }
+.rp-formal .rp-bar { height: 5px; }
+.rp-formal .pa-stack { height: 10px; gap: 1px; margin-bottom: 6px; }
+.rp-formal .mr-chart text { font-family: inherit; }
+.rp-formal .mr-chip { border-radius: 2px; font-size: 8.5px; padding: 1px 6px; }
+
+/* Notlar ve uyarılar: rapor ölçüsünde (ekran rem'iyle değil) */
+.rp-formal .mr-net-note { font-size: 8.3px; line-height: 1.45; color: var(--rp-dim); }
+.rp-formal .rp-page > .mr-net-note { margin: 6px 28px 0; }
+.rp-formal .rp-block .mr-net-note { margin: 0 0 4px; }
+.rp-formal .rp-page > .pa-warn, .rp-formal .rp-page > .pa-alert { margin: 7px 28px 0; }
+.rp-formal .pa-warn, .rp-formal .pa-alert { border-radius: 2px; font-size: 8.5px; }
+.rp-formal .pa-note { font-size: 7.8px; line-height: 1.4; }
+.rp-formal .pa-empty { border-radius: 2px; }
+.rp-formal .pa-summary { gap: 2px; font-size: 9.3px; line-height: 1.42; padding-left: 13px; }
+.rp-formal .pa-summary li::marker, .rp-formal .pa-notes li::marker { color: var(--rp-gold); }
+.rp-formal .pa-notes { gap: 2px; font-size: 8.2px; line-height: 1.42; color: #334155; padding-left: 13px; }
+.rp-formal .pa-legal { margin: 6px 0 0; padding-top: 5px; border-top: 1px solid var(--rp-line); font-size: 7.8px; line-height: 1.42; color: var(--rp-dim); }
+
+/* Portföy bileşimi, pozisyon grupları ve küçük işaretler */
+.pa-sw { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: 6px; vertical-align: -1px; }
+.pa-cur { margin-left: 5px; padding: 0 3px; font-size: 6.8px; font-weight: 700; letter-spacing: .06em; color: #8a6a3a;
+  border: 1px solid #e6d9c2; border-radius: 2px; vertical-align: 1px; }
+.pa-mbar { position: relative; display: block; height: 6px; background: #eef1f5; }
+.pa-mbar-mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #c3ccd8; }
+.pa-mbar i { position: absolute; top: 0; bottom: 0; }
+.pa-mbar i.up { left: 50%; background: var(--rp-up); }
+.pa-mbar i.down { right: 50%; background: var(--rp-down); }
+.rp-table tr.pa-grp td { background: #f4f6f9 !important; color: var(--rp-navy, #0b2545); font-weight: 700; font-size: 7.3px; letter-spacing: .07em;
+  text-transform: uppercase; padding-top: 2.5px; padding-bottom: 2.5px; border-bottom: 1px solid var(--rp-line); }
+.rp-table tr.pa-grp td span { color: var(--rp-dim); font-weight: 400; letter-spacing: 0; margin-left: 3px; }
+.rp-table tr.pa-rest td, .rp-table tr.pa-frozen td { color: var(--rp-dim); }
+.rp-table tr.pa-rest td:first-child { font-style: italic; }
+/* Sayfa 4: tahvil faizleri ve CDS (24 ay) */
+.rp-formal .pa-mkt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
+.rp-formal .pa-mkt-grid h4 { margin: 0 0 1px; font-size: 8px; font-weight: 700; color: var(--rp-navy); }
+.rp-formal .pa-mkt-grid h4 .dim { font-weight: 400; }
+.rp-formal .pa-mchart { display: block; width: 100%; height: auto; }
+.rp-formal .pa-mchart text { font-size: 7.4px; }
+.rp-formal .pa-mchart text.end { font-size: 8px; fill: var(--rp-navy); }
+.rp-formal .pa-mkt-none { height: 96px; display: grid; place-items: center; font-size: 8px; color: var(--rp-dim); background: var(--rp-soft); }
+.rp-formal .pa-mkt th:first-child { width: auto; }
+.rp-formal .pa-mkt th:not(:first-child) { width: 128px; }
+.rp-formal .pa-mkt td { padding-top: 2.1px; padding-bottom: 2.1px; }
+.rp-formal .pa-mix th:first-child, .rp-formal .pa-pos th:first-child, .rp-formal .pa-table th:first-child { width: auto; }
+.rp-formal .rp-two .pa-mix th:nth-child(2) { width: 68px; }
+.rp-formal .rp-two .pa-mix th:nth-child(3) { width: 38px; }
+.rp-formal .rp-two .pa-mix th:nth-child(4) { width: 48px; }
+.rp-formal .pa-mix td { padding-top: 2.5px; padding-bottom: 2.5px; }
+.rp-formal .pa-table th:not(:first-child) { width: 10.5%; }
+.rp-formal .pa-table th.bar-col { width: 70px; }
+.rp-formal .pa-pos th:nth-child(2) { width: 66px; }
+.rp-formal .pa-pos th:nth-child(3) { width: 74px; }
+.rp-formal .pa-pos th:nth-child(4) { width: 44px; }
+.rp-formal .pa-pos th:nth-child(5) { width: 62px; }
+.rp-formal .pa-pos th:nth-child(6) { width: 46px; }
+.rp-formal .pa-pos th:nth-child(7) { width: 28px; }
+.rp-formal .pa-pos th:nth-child(8) { width: 44px; }
+.rp-formal .pa-pos td { padding-top: 2.4px; padding-bottom: 2.4px; font-size: 9px; }
+.rp-formal .pa-pos td:first-child .nm { color: #334155; }
+.rp-formal .rp-footer { background: #fff; border-top: 1px solid var(--rp-navy); font-size: 6.9px; line-height: 1.45; padding: 7px 28px 10px; }
+.rp-formal .rp-footer span:last-child { font-weight: 400; text-align: right; }
+.rp-formal .rp-footer b { color: var(--rp-navy); font-weight: 700; }
+
+@media screen and (max-width: 760px) {
+  .rp-formal .rp-band, .rp-formal .rp-head { padding-left: 14px; padding-right: 14px; }
+  .rp-formal .rp-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .rp-formal .rp-kpis { margin: 0 14px; }
+  .rp-formal .rp-kpis > div, .rp-formal .rp-kpis.mr-kpis6 > div { border-left: 0; padding: 3px 0; }
+  .rp-formal .rp-block { padding-left: 14px; padding-right: 14px; }
+  .rp-formal .rp-page > .mr-net-note, .rp-formal .rp-page > .pa-warn, .rp-formal .rp-page > .pa-alert { margin-left: 14px; margin-right: 14px; }
+  .rp-formal .rp-footer { flex-direction: column; gap: 4px; }
+  .rp-formal .rp-footer span:last-child { text-align: left; white-space: normal; }
+}
+
 /* ------------------------------------------------------- mutlak bağlam (not yanında PPF / TÜFE farkı) */
 .abs-ctx { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: .76rem; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .leader-abs { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: .76rem; }

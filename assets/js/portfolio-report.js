@@ -1,20 +1,36 @@
 /* Aylık kişisel portföy raporu hesabı: Analiz'in rapor hesaplamasının (assets/js/report.js) TEFAS Quant kopyası.
    Kaynaklar Analiz hesabındaki durumdur: günlük toplamlar (valueHistory), para giriş/çıkışları (cashflows),
-   temettüler (dividends) ve ay sonu pozisyon fotoğrafları (monthlySnapshots). Kıyaslar Analiz'in yayımladığı
-   serilerden (BIST 100, S&P 500 TL, gram altın, dolar, PPF, TÜFE) gelir. Kurallar Analiz ile aynı tutulur. */
+   temettüler (dividends) ve ay sonu pozisyon fotoğrafları (monthlySnapshots). Bankadaki tahviller ve eurobondlar
+   bu hesaptan önce portfolio-bonds.js ile değere, para hareketlerine ve fotoğraflara katılır (Analiz Panel ile aynı).
+   Kıyaslar Analiz'in yayımladığı serilerden (BIST 100, S&P 500 TL, gram altın, dolar, PPF, mevduat, TLREF, TÜFE)
+   gelir. Kurallar Analiz ile aynı tutulur. */
 
 const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 export const monthLabel = (month) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 const FROZEN_FUND_CODES = new Set(["THF", "TP2"]);
 
 export const BENCHMARK_ORDER = [
-  ["BIST100", "BIST 100"],
-  ["SP500TL", "S&P 500 (TL)"],
+  ["BIST100", "BIST 100 (temettü dahil)"],
+  ["SP500TL", "S&P 500 (TL, temettü dahil)"],
   ["GRAMALTIN", "Gram Altın"],
   ["USDTRY", "Dolar/TL"],
   ["PARAPIYASASI", "PPF Ortalaması"],
+  ["MEVDUAT", "Mevduat (stopaj sonrası)"],
+  ["TLREF", "TLREF"],
   ["TUFE", "Enflasyon (TÜFE)"],
 ];
+
+/** Nakit satırları: kayıtta dolar kısmı varsa Türk lirası ve dolar ayrı (Analiz Ay Ay Dağılım ile aynı). */
+export const CASH_TRY = "Nakit · Türk lirası";
+export const CASH_USD = "Nakit · Dolar";
+function cashParts(snap) {
+  const total = Number(snap?.cash) || 0;
+  if (!(total > 0.5)) return { total: 0, tl: 0, usd: 0 };
+  const usd = Math.min(Math.max(0, Number(snap?.cashUSD) || 0), total);
+  return { total, tl: total - usd, usd };
+}
+/** Tahvil satırının dağılım grubu: TL tahvil ya da Eurobond. */
+const bondGroup = (row) => ((row.currency || "TRY") === "TRY" ? "TL tahvil" : "Eurobond");
 
 const previousMonth = (month) => {
   const date = new Date(`${month}-01T12:00:00Z`);
@@ -53,10 +69,12 @@ export function excludeFrozen(state) {
     }
   });
   const last = snaps[snaps.length - 1][1];
-  const codes = [...new Set(snaps.flatMap(([, s]) => s.rows.filter(isFrozen).map((r) => r.code)))];
+  // Analiz'in yeni kayıtlarında temerrütteki fonlar satır olarak yazılmaz (değer kaydına da girmez); kodları ve
+  // değeri kaydın frozenCodes / frozenValue alanlarındadır. Bunlar yalnızca gösterilir, değerden düşülmez.
+  const codes = [...new Set([...snaps.flatMap(([, s]) => s.rows.filter(isFrozen).map((r) => r.code)), ...(last.frozenCodes || [])])];
   return {
     state: { ...state, valueHistory: live, cashflows: [...(Array.isArray(state?.cashflows) ? state.cashflows : []), ...transfers] },
-    frozen: { codes, value: frozenValue(last) },
+    frozen: { codes, value: frozenValue(last) || Number(last.frozenValue) || 0 },
   };
 }
 
@@ -161,15 +179,21 @@ function periodReturn(history, flows, dividends, fromDate, toDate) {
   const real = realReturn(Object.fromEntries(dates.map((d) => [d, history[d]])), flows);
   const startDate = dates[0], endDate = dates.at(-1);
   const inPeriod = (item) => item.date > startDate && item.date <= endDate;
-  const money = flows.filter((f) => !f.frozenTransfer);
+  // Midas'a yatırılan / çekilen para; tahvil hareketleri (bankadan alış, bankaya geçen kupon ve anapara) ayrı tutulur
+  const money = flows.filter((f) => !f.frozenTransfer && f.source !== "tahvil");
   const deposits = money.filter((f) => inPeriod(f) && f.amount > 0).reduce((s, f) => s + f.amount, 0);
   const withdrawals = money.filter((f) => inPeriod(f) && f.amount < 0).reduce((s, f) => s - f.amount, 0);
+  const bond = flows.filter((f) => f.source === "tahvil" && inPeriod(f));
+  const bondIn = bond.filter((f) => f.amount > 0).reduce((s, f) => s + f.amount, 0);
+  const bondOut = bond.filter((f) => f.amount < 0).reduce((s, f) => s - f.amount, 0);
+  const coupons = bond.filter((f) => f.bond === "kupon").reduce((s, f) => s - f.amount, 0);
   // Temerrütteki fondan portföye aktarım (fonun yaptığı ödeme): para girişi gibi getiriden ayrılır, köprüde ayrı satır
   const transfers = flows.filter((f) => f.frozenTransfer && inPeriod(f)).reduce((s, f) => s + f.amount, 0);
   const dividendTotal = dividends.filter(inPeriod).reduce((s, d) => s + d.amount, 0);
   const startValue = history[startDate], endValue = history[endDate];
-  return { startDate, endDate, startValue, endValue, twr: real?.twr ?? null, deposits, withdrawals, transfers, dividends: dividendTotal,
-    market: endValue - startValue - deposits + withdrawals - transfers - dividendTotal, dates };
+  return { startDate, endDate, startValue, endValue, twr: real?.twr ?? null, deposits, withdrawals, bondIn, bondOut, coupons,
+    transfers, dividends: dividendTotal,
+    market: endValue - startValue - deposits + withdrawals - bondIn + bondOut - transfers - dividendTotal, dates };
 }
 
 function portfolioIndex(history, flows, dates) {
@@ -253,26 +277,61 @@ export function buildMonthlyReport({ month, history = {}, flows = [], dividends 
   const positions = (end?.rows || []).map((row) => {
     const frozen = isFrozen(row);
     const before = startByCode.get(row.code);
+    const weight = !frozen && endTotal > 0 ? (row.value / endTotal) * 100 : null;
+    const startWeight = !frozen && startTotal > 0 && before ? (before.value / startTotal) * 100 : null;
+    // Tahvil: değeri iki ödeme arasında sabit, ilk kupon günü alış maliyetine iner; ayın katkısı değer farkı değil
+    // kâr farkıdır (kupon bankaya geçtiği ay kâr yazılır). Ay içinde alış olduysa hesaplanmaz (Analiz ile aynı).
+    if (row.group === "Tahvil") {
+      const same = before && before.units === row.units;
+      const contribution = same && Number.isFinite(row.totalPLTRY) && Number.isFinite(before.totalPLTRY) ? row.totalPLTRY - before.totalPLTRY : null;
+      return { ...row, frozen: false, name: row.name || "", weight, startWeight, contribution,
+        monthPct: contribution !== null && before.value > 0 ? (contribution / before.value) * 100 : null };
+    }
     const monthPct = !frozen && before?.unitTRY > 0 && row.unitTRY > 0 ? (row.unitTRY / before.unitTRY - 1) * 100 : null;
     const heldUnits = before ? Math.min(before.units || 0, row.units || 0) : 0;
     const contribution = frozen ? null : before?.unitTRY > 0 && row.unitTRY > 0 ? heldUnits * (row.unitTRY - before.unitTRY) : null;
-    return { ...row, frozen, name: az.meta.get(row.code)?.name || "", weight: !frozen && endTotal > 0 ? (row.value / endTotal) * 100 : null,
-      startWeight: !frozen && startTotal > 0 && before ? (before.value / startTotal) * 100 : null, monthPct, contribution };
+    return { ...row, frozen, name: az.meta.get(row.code)?.name || "", weight, startWeight, monthPct, contribution };
   }).sort((a, b) => (a.frozen - b.frozen) || (b.value - a.value));
   const live = positions.filter((row) => !row.frozen);
   const cash = end?.cash || 0;
+  const cashNow = cashParts(end), cashBefore = cashParts(start);
+  const usdRate = (snap) => (snap?.date ? benchAt("USDTRY", snap.date) : null);
 
-  const groupKey = (row) => (row.group === "Fon" ? `Fon · ${String(row.label || "Diğer").split(" · ")[0]}` : row.group);
+  const groupKey = (row) => (row.group === "Fon" ? `Fon · ${String(row.label || "Diğer").split(" · ")[0]}`
+    : row.group === "Tahvil" ? bondGroup(row) : row.group);
+  const addCash = (map, parts) => {
+    if (parts.tl > 0.5) map.set(CASH_TRY, parts.tl);
+    if (parts.usd > 0.5) map.set(CASH_USD, parts.usd);
+  };
   const groups = new Map();
   for (const row of live) groups.set(groupKey(row), (groups.get(groupKey(row)) || 0) + row.value);
-  if (cash > 0.5) groups.set("Nakit", cash);
+  addCash(groups, cashNow);
   const startGroups = new Map();
   for (const row of (start?.rows || []).filter((r) => !isFrozen(r))) startGroups.set(groupKey(row), (startGroups.get(groupKey(row)) || 0) + row.value);
-  if (start?.cash > 0.5) startGroups.set("Nakit", start.cash);
+  addCash(startGroups, cashBefore);
   const allocation = [...groups.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({
     label, value, weight: endTotal > 0 ? (value / endTotal) * 100 : null,
     startWeight: startTotal > 0 && startGroups.has(label) ? (startGroups.get(label) / startTotal) * 100 : null,
   }));
+
+  // Portföy bileşimi: Midas'taki yatırımlar, bankadaki TL tahvil ve eurobond, Türk lirası ve dolar nakit.
+  const composition = (snap, parts) => {
+    if (!snap) return null;
+    const rows = (snap.rows || []).filter((r) => !isFrozen(r));
+    const sum = (f) => rows.filter(f).reduce((s, r) => s + (Number(r.value) || 0), 0);
+    const rate = usdRate(snap);
+    const out = {
+      date: snap.date || null,
+      invest: sum((r) => r.group !== "Tahvil"),
+      bondTL: sum((r) => r.group === "Tahvil" && (r.currency || "TRY") === "TRY"),
+      bondFx: sum((r) => r.group === "Tahvil" && (r.currency || "TRY") !== "TRY"),
+      cashTL: parts.tl, cashUSD: parts.usd, usdAmount: rate > 0 && parts.usd > 0 ? parts.usd / rate : null, usdRate: rate,
+      investCount: rows.filter((r) => r.group !== "Tahvil").length, bondCount: rows.filter((r) => r.group === "Tahvil").length,
+    };
+    out.total = out.invest + out.bondTL + out.bondFx + out.cashTL + out.cashUSD;
+    return out;
+  };
+  const mix = { end: composition(end, cashNow), start: composition(start, cashBefore) };
 
   const ranked = live.filter((row) => Number.isFinite(row.contribution));
   const winners = [...ranked].sort((a, b) => b.contribution - a.contribution).filter((r) => r.contribution > 0).slice(0, 3);
@@ -294,10 +353,12 @@ export function buildMonthlyReport({ month, history = {}, flows = [], dividends 
   return {
     month, label: monthLabel(month), complete, fromDate, toDate, firstDate, inflationPending: Boolean(tufeRow?.pending),
     inflationEstimated: tufeRow?.estimated || {}, cpiKnownTo: az.cpiKnownTo || null,
-    frozenValue: end ? frozenValue(end) : 0,
+    frozenValue: end ? frozenValue(end) || Number(end.frozenValue) || 0 : 0,
     periods, comparisonRows, inflation, chart: { dates: chartDates, series: chartSeries },
-    positions, cash, endTotal, allocation, winners, losers, risk, stopajTotal,
-    frozenCodes: positions.filter((row) => row.frozen).map((row) => row.code),
+    positions, cash, cashParts: cashNow, usdRate: usdRate(end), mix, endTotal, allocation, winners, losers, risk, stopajTotal,
+    // Temerrütteki fonlar: eski kayıtlarda satır olarak, yenilerinde kaydın frozenCodes alanında
+    frozenCodes: [...new Set([...positions.filter((row) => row.frozen).map((row) => row.code), ...(end?.frozenCodes || [])])],
+    snapshotDate: end?.date || null, bondsAdded: Boolean(end?.bondsAdded),
     hasSnapshot: Boolean(end), hasStartSnapshot: Boolean(start),
   };
 }

@@ -1,0 +1,83 @@
+# TEFAS Quant
+
+TEFAS yatırım fonlarını (~1.170) ve BES emeklilik fonlarını (~400) her iş günü kendi kurallarıyla kategori içinde
+puanlayan (A+…D), model portföyler kurup geçmiş testlerini çalıştıran statik bir analiz sitesi.
+Yayın: https://valaiso.github.io/tefas-quant/ (GitHub Pages). Sunucu yok; bütün iş GitHub Actions'ta.
+
+## Yapı
+
+| Yol | Ne |
+|---|---|
+| `quant/` | Python veri hattı: `fetch`/`tefas` (TEFAS API), `kap` (KAP PDF'leri), `benchmarks` (dolar, altın, S&P 500, TÜFE, PPF), `scoring`, `backtest`, `model` (Güvenli/Dengeli/Atak), `robust`, `bes`, `simulation`, `report`, `tax`, `founders`, `export` |
+| `quant/config.py` | Puan ağırlıkları, pencereler, cezalar, A+ şartları. **Dikkat:** model/BES ayarlarının bir kısmı `model.py`, `bes.py`, `scoring.py` içinde sabit olarak duruyor |
+| `scripts/update.py` | Günlük hattın tamamı: çek → skorla → `dist/` üret (sırası dosyanın içinde) |
+| `scripts/` | `validate_site` (yayın öncesi veri denetimi), `check_fresh` (yeni kapanış var mı), `backup_db` (yedek/geri yükleme), `cpi_ready`, `send_report`, `portfolio_pdf`, `market_yields` |
+| `index.html`, `assets/`, `sw.js`, `manifest.webmanifest` | Site kaynakları (vanilla JS, build adımı yok) |
+| `tests/` | `unittest`, ağa ve gerçek veritabanına çıkmaz |
+| `data/`, `dist/` | **gitignore'da.** Veritabanı ve üretilen site |
+
+## Komutlar
+
+```
+python -m unittest discover -s tests          # tüm testler (CI'daki komut), ~2 sn
+python scripts/update.py --skip-fetch         # veri çekmeden skorla + dist/ üret (data/tefas.sqlite gerekir)
+python scripts/validate_site.py --out dist    # üretilen sitenin veri denetimi
+python -m http.server 8765 --directory dist   # dist/'i yerelde aç (.claude/launch.json: tefas-dist)
+python scripts/backup_db.py restore --db data/tefas.sqlite   # en yeni yedeği indir (gh girişi gerekir)
+```
+
+CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözdizimini denetler.
+
+## Kritik kurallar
+
+- **`main`'e push = canlı yayın.** `update.yml`, `index.html`, `assets/`, `quant/`, `scripts/`, `tests/`, `requirements.txt`
+  değişince push'ta derleyip GitHub Pages'e yayınlar. Değişiklikleri dalda yap; main'e yalnızca kullanıcı isteyince.
+- **Yereldeki `data/` ve `dist/` eski olabilir.** Üretim veritabanı yalnızca Actions önbelleğinde ve herkese açık
+  `veri-yedek` sürümünde (release) durur. Güncel durum için canlı siteye bak ya da `backup_db.py restore` kullan.
+- **`export.build(out_dir)` çıktı klasörünü önce siler** (`shutil.rmtree`). `--out` olarak asla depo kökünü verme.
+- **Geleceğe bakış yok.** Backtest, model ve BES testleri her tarihte yalnızca o güne kadarki veriyi kullanmalı
+  (point-in-time). Yeni bir kural eklerken bunun geçmişe nasıl uygulandığını açıkça düşün; sitedeki kural metinleri
+  "kurallar X tarihinde değişti" notlarıyla bunu kullanıcıya söylüyor.
+- **Site metinleri veriyle tutarlı olmalı.** `tests/test_site.py`, `index.html` menüsünü ve `app.js`'teki `VIEWS`
+  nesnesini regex ile okur (`const VIEWS = {` … `\n};`, her satır `  ad: { … },`). Bu biçimi koru. Model kural metinleri
+  `assets/js/views/model.js`'te; Python tarafındaki kural değişince metni de güncelle.
+- Bağımlılıklar `requirements.txt`'te sabit (pandas, numpy, pypdfium2). Ağ çağrıları `urllib` ile yapılıyor.
+
+## Veri hattı (scripts/update.py)
+
+1. `fetch.update`: TEFAS'tan yeni günler (YAT, EMK), eski geçmişi süre bütçesiyle doldurma, kategoriler, FVT (ücret/stopaj).
+2. `kap.update` / `kap.update_ter`: KAP Portföy Dağılım Raporları (hata siteyi durdurmaz).
+3. `scoring.run` → `export.build` (`funds.json`, `history/`, `categories.json`, `meta.json`, site dosyaları).
+4. `backtest.run` → `backtest.json`, `changes.json`; `benchmarks.collect` → `benchmarks.json`; `simulation.json`.
+5. `model.run` + `robust.attach` → `model.json`; `bes.run` + `bes.model_run` → `bes.json`, `bes_model.json`.
+6. `report.build` → `model_report.json`.
+
+SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `bes_funds`, `meta`, …); KAP tabloları
+`kap.py` içinde oluşturulur. `funds.json` kısa anahtarlar kullanır (`c`, `n`, `k`, `s`, `g`, `sig`…): anlamları için
+`quant/export.py` içindeki `_fund_record`'a bak.
+
+## Frontend
+
+- Native ES modülleri, framework ve paketleyici yok. Giriş `assets/js/app.js`: `VIEWS` haritası, hash yönlendirme
+  (`#/görünüm/arg?param`), global `store` (meta, funds, byCode, categories, `history(code)`, `benchmarks()`).
+- Her görünüm `assets/js/views/*.js` içinde `render(el, route, store)` dışa aktarır.
+  - Yalnızca kendisine verilen `el`'e yazar (her render'a yeni bir kap verilir).
+  - `await` sonrasında `el.isConnected` false ise kullanıcı başka sayfaya geçmiştir: global bir şeye (başlık vb.) dokunmadan dön.
+- Grafikler kendi SVG kodu (`assets/js/chart.js`); harici grafik kütüphanesi yok.
+- Önbellek kırma: `export._version_assets` JS/CSS'i `dist/v/<sha1>/assets/` altına kopyalar ve `index.html`'i yeniden yazar.
+- Temalar: Grafit (varsayılan), Mavi (açık/koyu), Yeşil, Mor; `assets/css/themes.css` + `assets/js/theme.js`.
+- Kişisel portföy (`personal.js`, `portfolio*.js`) ve bildirimler (`push.js`) kardeş proje **Analiz**'in Supabase
+  projesini kullanır. Koddaki Supabase anahtarı herkese açık türdendir; veri koruması Analiz'deki RLS'e bağlıdır.
+
+## Dış bağımlılıklar ve secret'lar
+
+- Kaynaklar: TEFAS (belgesiz JSON API), KAP, FVT (resmi değil, Actions'tan çoğu zaman erişilemez; yedek:
+  `quant/fund_info.json`), Yahoo chart API, TCMB EVDS (yoksa Analiz sitesindeki TÜFE serisi).
+- Analiz projesi: TÜFE yedeği, Supabase ve iş akışlarını tetikleyen dış zamanlayıcı.
+- Secret adları: `EVDS_API_KEY`, `MAIL_USER`, `MAIL_APP_PASSWORD`, `MAIL_TO`, `SUPABASE_SERVICE_ROLE_KEY`, `PORTFOLIO_USER_ID`.
+
+## Üslup
+
+- Kod yorumları ve arayüz metinleri Türkçe; tanımlayıcılar çoğunlukla İngilizce.
+- Commit mesajları İngilizce, kullanıcıya görünen değişikliği anlatan tek cümle(ler).
+- Kullanıcıyla Türkçe konuş.

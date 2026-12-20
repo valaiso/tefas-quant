@@ -77,6 +77,7 @@ export async function render(app, route, main) {
   app.innerHTML = `<div class="loading"><div class="spinner"></div><p>BES fonları yükleniyor…</p></div>`;
   if (route.params.has("tab")) state.tab = route.params.get("tab");
   if (!cacheFunds) cacheFunds = await get("data/bes.json").catch(() => null);
+  if (!app.isConnected) return;  // beklerken başka sayfaya geçildi: başlığa dokunma
   if (cacheFunds && route.arg) {
     document.getElementById("pageTitle").textContent = route.arg;
     await fund.render(app, route, await besStore(main), { base: "#/bes/", bes: true });

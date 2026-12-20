@@ -84,8 +84,10 @@ function parseRoute() {
 }
 
 let shownPage = null;  // son gösterilen sayfa; yalnızca filtre ya da seçim değişince odak yerinde kalır
+let renderSeq = 0;     // her render() bir sıra numarası alır; bittiğinde daha yenisi başladıysa sayfaya dokunmaz
 
 async function render() {
+  const seq = ++renderSeq;
   const route = parseRoute();
   const def = VIEWS[route.view];
   const isFund = route.view === "fon" && route.arg;
@@ -99,12 +101,20 @@ async function render() {
   // Sekme ve tarayıcı geçmişinde sayfa ayırt edilsin
   document.title = `${isFund || (route.view === "bes" && route.arg) ? `${route.arg} · ` : ""}${def.title} · TEFAS Quant`;
   document.getElementById("pageEyebrow").textContent = def.eyebrow;
+  // Her sayfa kendi kabına çizilir. Yeni bir sayfa açılınca eski kap sayfadan çıkar: veri bekleyen eski sayfa
+  // (backtest, model, BES…) sonradan bitse bile yalnızca bu kopuk kaba yazar, yeni sayfanın üstüne yazamaz.
+  const host = document.createElement("div");
+  host.className = "view-host";
+  host.innerHTML = `<div class="loading"><div class="spinner" aria-hidden="true"></div><p>Yükleniyor…</p></div>`;
+  app.replaceChildren(host);
   try {
-    await def.mod.render(app, route, store);
+    await def.mod.render(host, route, store);
+    if (seq !== renderSeq) return;
     if (isFund) heading.textContent = route.arg;
   } catch (err) {
+    if (seq !== renderSeq) return;
     console.error(err);
-    app.innerHTML = `<div class="card empty"><h3>Sayfa açılamadı</h3><p>${esc(err.message)}</p></div>`;
+    host.innerHTML = `<div class="card empty"><h3>Sayfa açılamadı</h3><p>${esc(err.message)}</p></div>`;
   }
   if (page !== shownPage) {
     // Yeni sayfada klavye ve ekran okuyucu başlıktan başlar (ilk açılışta tarayıcının odağına dokunulmaz)

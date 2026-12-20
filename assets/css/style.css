@@ -846,6 +846,9 @@ table.bt-grades td { white-space: nowrap; }
   html, body { background: #fff !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .sidebar, .topbar, .footer, .no-print { display: none !important; }
+  /* Sayfa içeriğinden başka hiçbir şey basılmaz: ↻ veri denetimi paneli, bildirim kurulum kartı ve kısa bildirim de.
+     Raporun üstünde basılan her satır ilk A4 sayfasını aşağı iter; taşan kısım neredeyse boş ayrı bir sayfaya düşer. */
+  .main-column > :not(#app), .push-toast { display: none !important; }
   .app-shell { display: block; }
   .main-column { padding: 0 !important; }
   .app { padding: 0 !important; max-width: none; display: block; }

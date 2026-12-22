@@ -1,5 +1,6 @@
 """Model seçim kuralları: köklü kurucu sınırı, enflasyon şartı, eldeki fonu tutma, yayımlanmış sepetten devam."""
 import unittest
+from unittest import mock
 
 import numpy as np
 import pandas as pd
@@ -45,6 +46,19 @@ class BankRule(unittest.TestCase):
     def test_empty_month_moves_to_bank_money_market(self):
         res = model._enforce_bank({"funds": [fund("BPF", .6, True, cash=True), fund("NPF", .4, False, cash=True)]}, model.PROFILES["atak"], SAFE)
         self.assertEqual({f["code"]: round(f["w"], 9) for f in res["funds"]}, {"BPF": 0.8, "NPF": 0.2})
+
+    def test_yearly_refresh_without_candidates_is_all_money_market(self):
+        """Model Portföyler sayfası bunu yazar: hiç uygun fon yoksa Atak'ın tamamı para piyasasına geçer."""
+        prof, m = model.PROFILES["atak"], pd.DataFrame({"vol": [0.2]}, index=["A"])
+        dates = pd.DatetimeIndex(["2026-11-30", "2026-12-31"])
+        none = (pd.Series(False, index=m.index), pd.Series(None, index=m.index, dtype=object))
+        with mock.patch.object(model, "_gate", return_value=none):
+            res = model.pick(m, None, prof, ["A"], safe=SAFE)
+        prev = {"i": 0, "funds": [fund("A", 1.0, True)]}
+        res = model._enforce_bank(model._hold(res, prev, m, 1, dates), prof, SAFE)
+        self.assertEqual({f["code"]: round(f["w"], 9) for f in res["funds"]}, {"BPF": 0.8, "NPF": 0.2})
+        self.assertTrue(all(f["cash"] for f in res["funds"]))
+        self.assertEqual(res["pool"], 0)
 
     def test_random_baskets_always_respect_the_limits(self):
         rng = np.random.default_rng(7)

@@ -117,6 +117,19 @@ function robustBox(p) {
   </div>`;
 }
 
+/** Atak: uygun fon azken ya da sepetin bir bölümü para piyasasındayken gösterilen not (kural: model.py pick / _enforce_bank). */
+function fewFundsNote(p, m) {
+  if (p.policy?.type !== "hold") return "";
+  const cash = p.basket.reduce((s, b) => s + (b.cash ? b.w : 0), 0);
+  if (!cash && p.pool >= m.rules.minFunds) return "";
+  const now = cash
+    ? `<b>${cash >= 100 ? "Sepetin tamamı şu an para piyasası fonlarında" : `Sepetin para piyasası payı şu an %${num(cash, 0)}`}.</b>
+      ${dateTR(p.formed)} kurulumunda bu payı dolduracak uygun fon çıkmadı. Her ay yeniden bakılır (sonraki ${dateTR(m.nextRebalance)}); uygun fon çıktıkça yerine o alınır.`
+    : `<b>${dateTR(p.formed)} kurulumunda alım şartlarını geçen ${p.pool ? `yalnızca ${p.pool} fon vardı` : "fon yoktu"}.</b> Sepet eldeki fonlarla sürüyor.
+      ${dateTR(p.policy.nextFull)} tam yenilemesinde de yeterli uygun fon çıkmazsa sepet kısmen ya da tamamen para piyasası fonlarına geçer.`;
+  return `<div class="notice warn few-funds">${now}</div>`;
+}
+
 /** Kartın kıyas satırı: test başında alınıp hiç satılmayan PPF ortalaması ve modelin ona göre farkı (puan). */
 function ppfLine(p) {
   const a = p.backtest.stats?.modelNet?.total, b = p.backtest.stats?.ppfNet?.total;
@@ -155,7 +168,7 @@ export async function render(app, _route, store) {
   <section class="method-intro card">
     <h2>Model Portföyler <span class="model-tag">üç profil</span></h2>
     <p>Üç risk profili: <b>Güvenli</b> para piyasası fonlarından 2 fon; <b>Dengeli</b> sabit dilimler (%60 para piyasası, %20 altın, %20 yabancı hisse);
-      <b>Atak</b> oynak fonlardan en az 3 fon. Fonlar TEFAS Quant notu ve risk bayrakları temiz, getirisi tek bir sıçramaya dayanmayan fonlar arasından seçilir;
+      <b>Atak</b> oynak fonlardan en az 3 fon (yeterli uygun fon çıkmazsa kısmen ya da tamamen para piyasası fonları). Fonlar TEFAS Quant notu ve risk bayrakları temiz, getirisi tek bir sıçramaya dayanmayan fonlar arasından seçilir;
       köklü kurucuların (devlet bankaları ve büyük özel bankaların portföy şirketleri) fonlarına öncelik verilir.</p>
     <p><b>Güncelleme:</b> Güvenli her ayın son işlem gününde yeniden kurulur. Dengeli yılda bir (Aralık sonu) dengelenir; arada fon yalnızca ciddi bir sorun çıkarsa değişir.
       Atak her ay kontrol edilir; seçilen fon ciddi bir sorun çıkmadıkça ya da notu C / D'ye düşmedikçe tutulur, sepet yılda bir (Aralık sonu) tam yenilenir.
@@ -273,6 +286,7 @@ export async function render(app, _route, store) {
         <div><span>Ağırlıklı oynaklık</span><b>%${num(p.portfolio.vol, 1)}</b></div>
         <div><span>Havuz</span><b>${p.pool} fon</b></div>
       </div>
+      ${fewFundsNote(p, m)}
       <div class="weight-bar">${bar}</div>
       <div class="table-wrap"><table class="model-table">
         <thead><tr><th class="left">Fon</th><th class="left">Kategori</th><th>Ağırlık</th><th title="Profil puanı (0-100)">Puan</th><th>Not</th>
@@ -354,8 +368,13 @@ export async function render(app, _route, store) {
         ${ru.trend ? `<li><b>Trend kapısı:</b> fiyatı 200 günlük ortalamasının altında olan ya da son 6 ayda PPF'nin gerisinde kalan fon alınmaz
           (zaman serisi momentumu; Moskowitz, Ooi ve Pedersen 2012). Vergi sonrası testte Dengeli ve Atak'ı dönemin iki yarısında da iyileştirdi.</li>` : ""}
         ${p.policy?.type === "hold" ? `<li><b>Tut kuralı:</b> sepet her ay yeniden seçilir ama sepetteki fon ortak kurallardaki "Eldeki fonu satma" maddesine takılmadıkça satılmaz;
-          yalnızca satılan fonun yerine yeni sepetin fonu girer. Az aday çıkan ayda eklenen PPF park fonu tutulmaz. Sepet yılda bir (Aralık sonu) tam yenilenir.
-          <span class="dim">Neden: her satışta stopaj ödenir ve fonlar arası zarar mahsubu yoktur. Sonuç yenileme ayına bağlıdır; aralık "Bu sonuç ne kadar sağlam?" kutusunda.</span></li>` : ""}`}
+          yalnızca satılan fonun yerine yeni sepetin fonu girer. Sepet yılda bir (Aralık sonu) tam yenilenir.
+          <span class="dim">Neden: her satışta stopaj ödenir ve fonlar arası zarar mahsubu yoktur. Sonuç yenileme ayına bağlıdır; aralık "Bu sonuç ne kadar sağlam?" kutusunda.</span></li>
+        <li><b>Yeterli uygun fon çıkmazsa:</b> boş kalan pay Güvenli sepetinin para piyasası fonlarına gider; hiç uygun fon yoksa yıllık yenilemede sepetin tamamı
+          para piyasasına geçer. Bu pay kalıcı değildir: her ay yeniden bakılır, uygun fon çıktıkça yerine o alınır.
+          <span class="dim">Neden: yenilemeyi ertelemek, o yıl atlamak ve 6 aylık PPF şartını kaldırmak da denendi (Ara 2023 – Ara 2026, 12 yenileme ayının ortancası,
+          vergi ve valör sonrası): %155, %145 ve %151; bu kuralda %161. Uygun fon sayısı ilk kez 30.11.2026'da sıfıra indiği için sepetin tamamen para piyasasına
+          geçtiği bir dönem henüz sınanamadı.</span></li>` : ""}`}
       </ul>
     </section>`;
 

@@ -490,6 +490,7 @@ tr.group-row td { background: var(--surface-2); font-size: .82rem; padding-top: 
 .pc-sub { font-size: .78rem; color: var(--text-dim); }
 .kpi-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 10px 0 14px; }
 .kpi-row > div { display: grid; gap: 2px; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.notice.few-funds { margin-bottom: 14px; }
 .kpi-row span { font-size: .72rem; color: var(--text-dim); }
 .kpi-row b { font-size: 1.05rem; }
 .bank-tag, .leg-tag, .warn-tag { display: inline-block; font-size: .7rem; font-weight: 800; letter-spacing: .05em; padding: 1px 6px; border-radius: 999px; vertical-align: middle; margin-left: 4px; }

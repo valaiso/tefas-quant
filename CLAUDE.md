@@ -8,7 +8,7 @@ Yayın: https://valaiso.github.io/tefas-quant/ (GitHub Pages). Sunucu yok; büt�
 
 | Yol | Ne |
 |---|---|
-| `quant/` | Python veri hattı: `fetch`/`tefas` (TEFAS API), `kap` (KAP PDF'leri), `benchmarks` (dolar, altın, S&P 500, TÜFE, PPF), `scoring`, `backtest`, `model` (Güvenli/Dengeli/Atak), `robust`, `bes`, `simulation`, `report`, `tax`, `founders`, `export` |
+| `quant/` | Python veri hattı: `fetch`/`tefas` (TEFAS API), `kap` (KAP PDF'leri), `benchmarks` (dolar, altın, S&P 500, TÜFE, PPF), `scoring`, `backtest`, `model` (Güvenli/Dengeli/Atak), `robust`, `bes`, `simulation`, `report`, `tax`, `founders`, `anchor` (yayımlanmış sepetler: kural değişikliği tek başına satış çıkarmasın), `categorize`, `export` |
 | `quant/config.py` | Puan ağırlıkları, pencereler, cezalar, A+ şartları. **Dikkat:** model/BES ayarlarının bir kısmı `model.py`, `bes.py`, `scoring.py` içinde sabit olarak duruyor |
 | `scripts/update.py` | Günlük hattın tamamı: çek → skorla → `dist/` üret (sırası dosyanın içinde) |
 | `scripts/` | `validate_site` (yayın öncesi veri denetimi), `check_fresh` (yeni kapanış var mı), `backup_db` (yedek/geri yükleme), `cpi_ready`, `send_report`, `portfolio_pdf` (sayfası taşarsa Actions uyarısı yazar), `market_yields`, `bes_notify` (BES yenileme e-postası + telefon bildirimi), `mail_template` (iki e-postanın ortak şablonu) |
@@ -29,6 +29,19 @@ python scripts/backup_db.py restore --db data/tefas.sqlite   # en yeni yedeği i
 
 CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözdizimini denetler.
 
+## Nereye bakmalı
+
+| İş | Dosya |
+|---|---|
+| Fon puanı, ceza, not sınırı | `quant/config.py` (ağırlıklar), `quant/scoring.py`: `compute_metrics` → `*_score` → `score_funds` → `apply_strong_buy` |
+| Pay bölünmesi, kâr payı, hatalı fiyat | `scoring.py`: `adjust_splits`, `adjust_distributions`, `hold_suspect_prices` (hepsi `load_panel` içinde, yani her hesaptan önce) |
+| Güvenli / Dengeli / Atak sepeti | `quant/model.py`: `universe` → `_gate` → `pick`; vergi `_tax_aware`, köklü kurucu sınırı `_enforce_bank`, test `run` ve `_realistic` |
+| BES modelleri | `quant/bes.py`: `model_run`, `_pick`, `_trend` |
+| Yayını durduran denetim | `scripts/validate_site.py` (`errors` durdurur, `warnings` yalnızca gösterilir) |
+| Sayfa → dosya | `app.js`'teki `VIEWS`. Adı farklı olanlar: genel → `overview`, siralama → `ranking`, fon → `fund`, karsilastir → `compare`, hisse → `stocks`, simulasyon → `simulation`, metodoloji → `method`, portfoykarsilastir ve portfoyrapor → `personal`, rapor → `report`, modelrapor → `modelreport`, besrapor → `besreport` |
+
+`style.css` (~105 KB), `model.py`, `personal.js`, `model.js` ve `bes.js` büyüktür: baştan sona okuma, fonksiyon ya da `/* ---- bölüm */` adıyla ara.
+
 ## Kritik kurallar
 
 - **`main`'e push = canlı yayın.** `update.yml`, `index.html`, `assets/`, `quant/`, `scripts/`, `tests/`, `requirements.txt`
@@ -42,6 +55,8 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 - **Site metinleri veriyle tutarlı olmalı.** `tests/test_site.py`, `index.html` menüsünü ve `app.js`'teki `VIEWS`
   nesnesini regex ile okur (`const VIEWS = {` … `\n};`, her satır `  ad: { … },`). Bu biçimi koru. Model kural metinleri
   `assets/js/views/model.js`'te; Python tarafındaki kural değişince metni de güncelle.
+- **Hatalı görünen fiyat bekletilir** (`hold_suspect_prices`, `config.JUMP_*`): pay adedi belirgin değişmeden bir günde iki katını aşan fiyat
+  10 işlem günü hesaba girmez; eski düzeyine dönerse o günler atlanır, dönmezse gerçek sayılır. Fon kaydında `sp`, `meta.json`'da `suspects`.
 - Bağımlılıklar `requirements.txt`'te sabit (pandas, numpy, pypdfium2). Ağ çağrıları `urllib` ile yapılıyor.
 
 ## Veri hattı (scripts/update.py)
@@ -71,6 +86,8 @@ SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `be
   - Fon Akış ve Kişisel Portföy raporları: ortak parçalar `views/bulten.js` (antet, KPI, tablo, çubuk, çizgi grafik), stil `.rp-bulten`.
     Her `.rp-page` tam bir A4'tür ve taşanı **gizler**: içerik değişince altbilgiye kalan boşluğu ölç (`pageGap`), gözle bakma.
     `fitPages` uzun içerikte grafiği kısaltır, sonra aralıkları daraltır; yazıyı küçültmez. Renkler sabittir, site temasından etkilenmez.
+  - Baskıda sayfa sabit A4'tür; **ekranda içerik sığmazsa sayfa uzar** (`.rp-page { overflow: clip }`). Rapor düzeni değişince 375, 780, 901, 960,
+    1024 ve 1200 px genişlikte hem yatay taşmayı hem sayfanın altından kesilmeyi ölç: kenar çubuğu 901 px'te açılır, en dar sayfa oradadır.
   - Üç raporun yazı tipi **Noto Sans** (sahibinin seçimi): `assets/fonts/*.woff2`, `style.css`'teki `--rp-font`. Baskı ve ölçüm
     `util.js` → `loadReportFont()`'u bekler; beklemeyen yeni bir baskı yolu PDF'i yedek yazı tipiyle (Arial) çıkarabilir.
     E-postalar web fontu kullanamaz: `mail_template.py` `'Segoe UI', Arial` ile basar.
@@ -89,8 +106,23 @@ SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `be
   Aylık rapor bildirimlerini Analiz deposundaki `tq-report-push.yml` gönderir; BES yenileme bildirimini bu depodaki
   `bes-bildirim.yml` gönderir. Gösterimi `sw.js` yapar (`{title, body, tag, url}`).
 
+## Sık karşılaşılan durumlar
+
+- **Yerelde `validate_site.py` üç TÜFE hatası verir** (seri 2023-12-08'de başlıyor; Dengeli ve Atak 3Y kıyası eksik). `EVDS_API_KEY` yalnızca
+  Actions'ta olduğu için yedek kısa seri kullanılır; kod hatası değildir. Bunların dışındaki her hata gerçektir.
+- **Actions'ta "Veri denetimi" adımı düşerse** yeni sürüm yayınlanmaz, eski site yerinde kalır. Neden dış veri olabilir (TÜFE, TEFAS); hata metni
+  yalnızca GitHub'a girişle görünür. Geçici bir sorunsa "Re-run failed jobs" yeter. Akşam turu, site o günün fiyatını zaten gösteriyorsa derlemez.
+- Bir yayın 13–48 dk sürebilir ve sıraya girer. Bittiğini canlı `index.html`'deki `v/<sha1>` yolunun değişmesinden anla.
+- `#/portfoyrapor` Analiz hesabıyla giriş ister. Denerken kullanıcının kayıtlarını değiştirme, tutarlarını yazma.
+- Uygulama içi tarayıcı bölmesi canlı sitede `sw.js` kaydedemez; normal Chrome'da kaydolur. Sitenin hatası değildir.
+
 ## Üslup
 
 - Kod yorumları ve arayüz metinleri Türkçe; tanımlayıcılar çoğunlukla İngilizce.
 - Commit mesajları İngilizce, kullanıcıya görünen değişikliği anlatan tek cümle(ler).
 - Kullanıcıyla Türkçe konuş.
+
+## Bu notu güncel tut
+
+Dosya yapısı, bir kural ya da komut değişince aynı işte bu dosyayı da düzelt. Not ile kod uyuşmazsa koda güven ve notu düzelt.
+Buraya günlük rakam, puan ya da sepet yazma: çabuk eskir.

@@ -1,6 +1,6 @@
 // Fon Akış Raporu: haftalık ve aylık akış / yatırımcı raporu (2 sayfa A4, yazdırılabilir / PDF).
 // Görünüm "Kurumsal Bülten" (ortak parçalar bulten.js, stil style.css → .rp-bulten). Hesaplar eskisiyle aynıdır.
-import { num, dateTR } from "../util.js";
+import { num, dateTR, loadReportFont } from "../util.js";
 import { qualifiedToggle, includeQualified, bindQualified } from "./common.js";
 import * as B from "./bulten.js";
 
@@ -12,7 +12,7 @@ const PERIODS = [
 const SOURCE = "Kaynak: TEFAS (pay adedi değişimi × fiyat; yatırımcı sayısı). Net akış, dönemdeki günlük pay değişimlerinin "
   + "o günkü fiyatla toplamıdır. Yatırım tavsiyesi değildir.";
 // Kategori tablosunda çubuk bölgesinin baskıdaki genişliği (px; style.css .fa-k* sütunlarıyla uyumlu): ÇIKIŞ / GİRİŞ yazısına yer var mı
-const ZONE_ONE = 428, ZONE_TWO = 105;
+const ZONE_ONE = 428, ZONE_TWO = 95;
 
 // Akış / dönem başı büyüklük (dönem başı ≈ bugünkü büyüklük − net akış)
 const flowShare = (f, key) => {
@@ -116,7 +116,8 @@ export function render(app, _route, store) {
   <div class="rp-doc rp-bulten">${PERIODS.map((p, i) => page(p, funds, store.meta, i + 1)).join("")}</div>`;
 
   bindQualified(app, () => render(app, _route, store));
-  app.querySelector("#rpPrint").addEventListener("click", () => {
+  app.querySelector("#rpPrint").addEventListener("click", async () => {
+    await loadReportFont();
     const prev = document.title;
     document.title = `TEFAS-Quant-Akis-Raporu-${store.meta.lastDataDate}`;  // PDF dosya adı
     window.print();

@@ -96,7 +96,7 @@ class EmailSafe(unittest.TestCase):
             for st in styles(html):
                 self.assertNotRegex(st, r"\b(flex|grid)\b", st)
             for fam in re.findall(r"font-family:([^;\"]*)", html):
-                self.assertTrue(fam.startswith(("Arial,", "'Times New Roman',")), fam)  # Outlook: ilk yazı tipi Windows'ta olmalı
+                self.assertTrue(fam.startswith("'Segoe UI',Arial,"), fam)  # Outlook: ilk yazı tipi Windows'ta olmalı
 
     def test_structure(self):
         for html in (self.bes, self.month):

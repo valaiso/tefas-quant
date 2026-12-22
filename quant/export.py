@@ -303,7 +303,7 @@ def build(result: dict, out_dir: Path = ROOT / "dist") -> dict:
 
 
 def _version_assets(out_dir: Path) -> None:
-    """Önbellek kırıcı: JS/CSS'i içerik özetli klasöre kopyalar ve index.html'i ona yönlendirir.
+    """Önbellek kırıcı: JS/CSS'i ve yazı tiplerini içerik özetli klasöre kopyalar ve index.html'i ona yönlendirir.
 
     GitHub Pages dosyaları ~10 dk önbellekte tutar; yeni index.html eski app.js ile
     açılmasın diye her değişiklikte farklı bir yol kullanılır. ES modül içe
@@ -315,7 +315,7 @@ def _version_assets(out_dir: Path) -> None:
     assets = out_dir / "assets"
     digest = hashlib.sha1()
     for f in sorted(assets.rglob("*")):
-        if f.is_file() and f.suffix in (".js", ".css"):
+        if f.is_file() and f.suffix in (".js", ".css", ".woff2"):
             digest.update(f.relative_to(assets).as_posix().encode())
             digest.update(f.read_bytes())
     version = digest.hexdigest()[:10]

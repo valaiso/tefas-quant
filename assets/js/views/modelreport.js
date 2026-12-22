@@ -1,5 +1,5 @@
 // Model Raporu: fon modelleri ve üç BES modelinin aylık getirileri, kıyaslarla (A4, yazdırılabilir / PDF)
-import { esc, num, dateTR, monthLabel } from "../util.js";
+import { esc, num, dateTR, monthLabel, loadReportFont } from "../util.js";
 
 const BENCH = [
   ["ppf", "PPF ortalaması", "#64748b"],
@@ -360,7 +360,8 @@ export async function render(app, _route, store) {
   </div>
   <div class="rp-doc rp-formal">${summaryPage(data.models, data.asOf, total)}${data.models.map((m, i) => modelPage(m, data.asOf, i + 2, total)).join("")}</div>`;
   bindToggles(app.querySelector(".rp-doc"));
-  app.querySelector("#mrPrint").addEventListener("click", () => {
+  app.querySelector("#mrPrint").addEventListener("click", async () => {
+    await loadReportFont();
     const prev = document.title;
     document.title = `TEFAS-Quant-Model-Raporu-${data.asOf}`;  // PDF dosya adı
     window.print();

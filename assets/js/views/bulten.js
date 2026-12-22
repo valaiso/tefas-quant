@@ -2,7 +2,7 @@
 // Belge iskeleti: <div class="rp-doc rp-bulten"> <article class="rp-page">…</article> … </div>
 // Stil: assets/css/style.css → ".rp-bulten" bloğu. Model Raporu (.rp-formal, modelreport.js) bunu kullanmaz.
 // Bütün yardımcılar HTML metni döndürür. Metin argümanları kaçışlanır; hazır HTML vermek için { html: "…" } verilir.
-import { esc, num, dateTR } from "../util.js";
+import { esc, num, dateTR, loadReportFont } from "../util.js";
 
 export const MINUS = "\u2212";
 export const MONTHS_LONG = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -85,12 +85,12 @@ export const band = (series, edition) => `<header class="bl-band">
     <div class="bl-brand"><img src="assets/img/logo.webp" alt=""><b>TEFAS Quant</b><i aria-hidden="true"></i><span class="bl-series">${h(series)}</span></div>
     <span class="bl-edition">${h(edition)}</span></header>`;
 
-/** Başlık bloğu (yalnızca bir raporun ilk sayfası): serif başlık, altında dek; sağda künye ([etiket, değer] en çok 3). */
+/** Başlık bloğu (yalnızca bir raporun ilk sayfası): başlık, altında dek; sağda künye ([etiket, değer] en çok 3). */
 export const head = (title, dek, meta = []) => `<div class="bl-head">
     <div class="bl-title"><h1>${h(title)}</h1>${dek ? `<p class="bl-dek">${h(dek)}</p>` : ""}</div>
     ${meta.length ? `<dl class="bl-meta">${meta.map(([k, v]) => `<dt>${h(k)}</dt><dd>${h(v)}</dd>`).join("")}</dl>` : ""}</div>`;
 
-/** Devam sayfası başlığı (KARAR 2): solda serif 20 px sayfa adı (cümle düzeni), sağda aynı tabanda dönem; künye yok. */
+/** Devam sayfası başlığı (KARAR 2): solda 20 px sayfa adı (cümle düzeni), sağda aynı tabanda dönem; künye yok. */
 export const pageTitle = (title, dek = "") =>
   `<div class="bl-ptitle"><h1>${h(title)}</h1>${dek ? `<p>${h(dek)}</p>` : ""}</div>`;
 
@@ -337,9 +337,13 @@ export function fitPages(root) {
   fitCharts(root);
 }
 let fitted = null;
-/** Şimdi ve baskı düzenine her geçişte sığdırır (telefonda ya da dar pencerede yazdırınca ölçüler değişir). */
+/**
+ * Şimdi, yazı tipi yüklenince ve baskı düzenine her geçişte sığdırır (telefonda ya da dar pencerede yazdırınca ölçüler
+ * değişir). Döndürdüğü söz, yazı tipi yüklü hâlde sığdırma bitince tamamlanır.
+ */
 export function autoFit(root) {
   if (!fitted) window.matchMedia("print").addEventListener("change", () => { if (fitted.isConnected) fitPages(fitted); });
   fitted = root;
   fitPages(root);
+  return loadReportFont().then(() => { if (root.isConnected) fitPages(root); });
 }

@@ -1,12 +1,14 @@
 """Site metinleri ile veri hattı birbirini tutuyor mu: menü, sayfalar, kural adları, not uyarısı."""
 import re
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 
 import pandas as pd
 
 import tests  # noqa: F401
-from quant import backtest, config, model
+from quant import backtest, config, export, model
 
 ROOT = Path(__file__).resolve().parent.parent
 read = lambda p: (ROOT / p).read_text(encoding="utf-8")
@@ -27,6 +29,21 @@ class Menu(unittest.TestCase):
     def test_page_titles_are_unique(self):
         titles = [re.search(r'title: "([^"]+)"', rest).group(1) for rest in self.views.values()]
         self.assertEqual(len(titles), len(set(titles)))
+
+
+class ReportFont(unittest.TestCase):
+    def test_font_files_are_published_next_to_the_versioned_css(self):
+        """style.css'teki yazı tipi yolları, export'un sürüm klasöründe de (dist/v/<özet>/assets) var olan dosyalara gider."""
+        urls = re.findall(r'url\("(\.\./fonts/[^"]+)"\)', (ROOT / "assets/css/style.css").read_text(encoding="utf-8"))
+        self.assertEqual(len(urls), 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            shutil.copytree(ROOT / "assets", out / "assets")
+            shutil.copy2(ROOT / "index.html", out)
+            export._version_assets(out)
+            css = out / re.search(r'href="(v/[^"]+/style\.css)"', (out / "index.html").read_text(encoding="utf-8")).group(1)
+            for u in urls:
+                self.assertEqual((css.parent / u).read_bytes()[:4], b"wOF2", u)
 
 
 class RuleTexts(unittest.TestCase):

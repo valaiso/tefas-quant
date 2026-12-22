@@ -7,14 +7,15 @@
                     disclaimer=..., site_url="https://valaiso.github.io/tefas-quant")
 
 Yapı (yukarıdan aşağı): gizli önizleme metni · lacivert antet (logo 24 px, TEFAS Quant, belge türü) ve altında 2 px
-altın çizgi · serif başlık ve dek · künye şeridi (3 sütun) · paragraflar, numaralı bölümler, booktabs tablolar, düğme,
+altın çizgi · başlık ve dek · künye şeridi (3 sütun) · paragraflar, numaralı bölümler, booktabs tablolar, düğme,
 kapanış, numarasız "Ekler" listesi · yasal not ve site bağlantısı.
 
 E-posta istemcilerinde güvenli HTML: yalnızca tablo düzeni ve satır içi stil. <style>, CSS değişkeni, flex/grid,
 text-transform, arka plan görseli ve web fontu yok; renkler 6 haneli hex, her zemin hem bgcolor hem background-color
 ile; Outlook için 640 px "hayalet" tablo. Büyük harf etiketler Türkçe kuralla düz metin yazılır (tr_upper): Gmail
-lang="tr"yi attığı için text-transform "ÖNCEKI" yazardı. Yazı tipi yığınında Arial önde (Outlook masaüstü ilk yazı
-tipini bulamazsa bütün metni Times'a düşürür); serif yalnızca başlıkta.
+lang="tr"yi attığı için text-transform "ÖNCEKI" yazardı. Yazı tipi yığınında Segoe UI önde: PDF'lerdeki Noto Sans'a en
+yakın sistem yazı tipi (Outlook masaüstü ilk yazı tipini bulamazsa bütün metni Times'a düşürür; Segoe UI her Windows'ta var).
+Segoe UI olmayan cihazda Arial / Helvetica görünür.
 Karanlık mod: color-scheme light (Apple Mail açık sürümü gösterir); Gmail/Outlook kendi ters çevirmesini yapsa da her
 metnin zemini açıkça verildiği, görselde yazı olmadığı ve anlam renge değil işarete/sözcüğe bağlı olduğu için metin
 okunur kalır. Logo dekoratiftir (alt=""): görseller engelliyse marka yazısı canlı metin olarak kalır.
@@ -32,8 +33,7 @@ from collections.abc import Iterable, Sequence
 NAVY, GOLD, INK, DIM, MUTE = "#0b2545", "#b08d57", "#16202e", "#5f6b7a", "#8a95a3"
 MID, HAIR, UP, DOWN = "#8f9bab", "#d3d9e1", "#1d6b47", "#a33a2f"
 BG, WHITE, BAND_TEXT = "#eef1f4", "#ffffff", "#c3cad5"
-SANS = "Arial,Helvetica,sans-serif"
-SERIF = "'Times New Roman',Times,Georgia,serif"  # PDF başlıklarıyla aynı; Georgia'nın rakamları (2026) satırda oynar
+SANS = "'Segoe UI',Arial,Helvetica,sans-serif"
 SITE = "https://valaiso.github.io/tefas-quant"
 LOGO_PATH = "/assets/img/logo-64.png"  # opak kare PNG (64 px), 24 px gösterilir
 WIDTH = 640  # kart genişliği (px)
@@ -76,8 +76,8 @@ def join_tr(items: Sequence[str]) -> str:
     return f"{', '.join(items[:-1])} ve {items[-1]}"
 
 
-def _font(size: int, line: int, color: str, extra: str = "", family: str = SANS) -> str:
-    return (f"font-family:{family};font-size:{size}px;line-height:{line}px;color:{color};"
+def _font(size: int, line: int, color: str, extra: str = "") -> str:
+    return (f"font-family:{SANS};font-size:{size}px;line-height:{line}px;color:{color};"
             f"mso-line-height-rule:exactly;{extra}")
 
 
@@ -219,7 +219,7 @@ def _masthead(doc_type: str, logo: str) -> str:
 
 
 def _title(title: str, dek: str) -> str:
-    return _row(f'<h1 style="margin:0;{_font(27, 32, NAVY, "font-weight:normal;", SERIF)}">{esc(title)}</h1>'
+    return _row(f'<h1 style="margin:0;{_font(27, 32, NAVY, "font-weight:600;")}">{esc(title)}</h1>'
                 f'<p style="margin:6px 0 0 0;{_font(14, 20, DIM)}">{esc(dek)}</p>', 28)
 
 

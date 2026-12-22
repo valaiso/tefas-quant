@@ -67,10 +67,13 @@ SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `be
 - Grafikler kendi SVG kodu (`assets/js/chart.js`); harici grafik kütüphanesi yok.
 - Önbellek kırma: `export._version_assets` JS/CSS'i `dist/v/<sha1>/assets/` altına kopyalar ve `index.html`'i yeniden yazar.
 - **Rapor ailesi (lacivert-altın, kurumsal ve sade).** İki ayrı stil vardır, birbirine karıştırma:
-  - Model Raporu: `modelreport.js` + `style.css` içindeki `.rp-formal`. Sahibinin isteğiyle değişmez.
+  - Model Raporu: `modelreport.js` + `style.css` içindeki `.rp-formal`. Tasarımı sahibinin isteğiyle değişmez (yazı tipi ortaktır).
   - Fon Akış ve Kişisel Portföy raporları: ortak parçalar `views/bulten.js` (antet, KPI, tablo, çubuk, çizgi grafik), stil `.rp-bulten`.
     Her `.rp-page` tam bir A4'tür ve taşanı **gizler**: içerik değişince altbilgiye kalan boşluğu ölç (`pageGap`), gözle bakma.
     `fitPages` uzun içerikte grafiği kısaltır, sonra aralıkları daraltır; yazıyı küçültmez. Renkler sabittir, site temasından etkilenmez.
+  - Üç raporun yazı tipi **Noto Sans** (sahibinin seçimi): `assets/fonts/*.woff2`, `style.css`'teki `--rp-font`. Baskı ve ölçüm
+    `util.js` → `loadReportFont()`'u bekler; beklemeyen yeni bir baskı yolu PDF'i yedek yazı tipiyle (Arial) çıkarabilir.
+    E-postalar web fontu kullanamaz: `mail_template.py` `'Segoe UI', Arial` ile basar.
 - Temalar: Grafit (varsayılan), Mavi (açık/koyu), Yeşil, Mor; `assets/css/themes.css` + `assets/js/theme.js`.
 - Kişisel portföy (`personal.js`, `portfolio*.js`) ve bildirimler (`push.js`) kardeş proje **Analiz**'in Supabase
   projesini kullanır. Koddaki Supabase anahtarı herkese açık türdendir; veri koruması Analiz'deki RLS'e bağlıdır.

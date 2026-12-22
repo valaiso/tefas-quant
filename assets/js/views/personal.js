@@ -9,7 +9,7 @@
 // (valueHistory, para giriş/çıkışından arındırılmış) gelir; modellerle portföy kaydının başladığı günden kıyaslanır.
 // Bankadaki tahviller ve eurobondlar (Analiz'de dekontla eklenen) Analiz Panel'deki gibi değere, para hareketlerine
 // ve aylık fotoğraflara katılır (portfolio-bonds.js); dolar nakit Analiz'in kaydında TL karşılığıyla ayrı tutulur.
-import { esc, num, dateTR, monthLabel } from "../util.js";
+import { esc, num, dateTR, monthLabel, loadReportFont } from "../util.js";
 import { lineChart } from "../chart.js";
 import * as R from "./modelreport.js";
 import * as B from "./bulten.js";
@@ -848,14 +848,16 @@ async function renderReport(app, store, route) {
       <button class="btn btn-primary" id="prPrint" type="button">⤓ PDF olarak indir</button></div>
   </div>
   <div class="rp-doc rp-bulten">${reportPages(rep, ds, store)}</div>`;
-  B.autoFit(app.querySelector(".rp-doc"));
+  const fitted = B.autoFit(app.querySelector(".rp-doc"));
   app.querySelector("#prMonth")?.addEventListener("change", (e) => { location.hash = `#/portfoyrapor?ay=${e.target.value}`; });
-  app.querySelector("#prPrint").addEventListener("click", () => {
+  app.querySelector("#prPrint").addEventListener("click", async () => {
+    await loadReportFont();
     const prev = document.title;
     document.title = `TEFAS-Quant-Portfoy-Raporu-${month}`;  // PDF dosya adı
     window.print();
     setTimeout(() => (document.title = prev), 500);
   });
+  await fitted;  // __TQ_READY__ yazı tipi yüklenip sayfalar sığdırıldıktan sonra verilir (CI PDF basımı bekler)
 }
 
 export async function render(app, route, store) {

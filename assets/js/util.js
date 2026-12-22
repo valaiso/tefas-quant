@@ -141,3 +141,13 @@ export function toast(text, ms = 3400) {
   document.body.append(t);
   setTimeout(() => t.remove(), ms);
 }
+
+let reportFont = null;
+/**
+ * Raporların yazı tipini (Noto Sans, style.css @font-face) iki dosyasıyla yükler: ölçüm ve baskı bunu bekler, yoksa PDF yedek
+ * yazı tipiyle çıkar. Dosya gelmezse en çok 5 sn beklenir; rapor yedek yazı tipiyle (Arial) yine çalışır.
+ */
+export const loadReportFont = () => (reportFont ??= Promise.race([
+  Promise.all([400, 600, 700].map((w) => document.fonts.load(`${w} 10px "Noto Sans"`, "ağ₺"))).catch(() => {}),
+  new Promise((done) => setTimeout(done, 5000)),
+]));

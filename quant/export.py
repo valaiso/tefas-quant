@@ -230,6 +230,10 @@ def build(result: dict, out_dir: Path = ROOT / "dist") -> dict:
         if evs:
             rec["kp"] = {"n": len(evs), "last": evs[-1]["date"], "lastPct": evs[-1]["pct"],
                          "y1": round(sum(e["pct"] for e in evs if e["date"] >= (price.index[-1] - pd.Timedelta(days=365)).strftime("%Y-%m-%d")), 2)}
+    held = {e["code"]: e for e in result["panel"].get("suspects", []) if e["state"] == "bekliyor"}
+    for rec in funds:  # hatalı görünen, hesaba alınmayan son fiyat
+        if rec["c"] in held:
+            rec["sp"] = {k: held[rec["c"]][k] for k in ("date", "price", "last", "ratio")}
     _write(data_dir / "funds.json", funds)
 
     # Fon başına haftalık kapanış serisi (detay ve karşılaştırma grafiği)
@@ -263,6 +267,7 @@ def build(result: dict, out_dir: Path = ROOT / "dist") -> dict:
         "excluded": result["excluded"],
         "privateSkipped": result["private_skipped"],
         "splits": result["splits"],
+        "suspects": result["panel"].get("suspects", []),
         "founderRisk": result.get("founder_risk", {}),
         "founderWarnings": result.get("founder_warnings", {"closed": {}, "early": {}}),
         "config": {

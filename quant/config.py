@@ -20,6 +20,11 @@ MIN_HISTORY_DAYS = 60
 # Son fiyatı evrenin son gününden bu kadar takvim günü eski olan fonlar
 # (askıya alınmış / tasfiyedeki / kapanmış) skorlanmaz.
 STALE_PRICE_DAYS = 7
+# Hatalı görünen fiyat (scoring.hold_suspect_prices): pay adedi değişmeden bir günde bu katı aşan fiyat, son JUMP_PEAK_DAYS işlem
+# gününün en yükseğini de JUMP_BACK kat geçiyorsa beklemeye alınır. Eski düzeye dönmezse JUMP_CONFIRM_DAYS işlem günü sonra gerçek sayılır.
+JUMP_RATIO, JUMP_BACK = 2.0, 1.5
+JUMP_SHARE_RANGE = (0.7, 1.3)
+JUMP_PEAK_DAYS, JUMP_CONFIRM_DAYS = 60, 10
 # Göreli notlama ve anomali için kategoride gereken en az fon.
 MIN_CATEGORY_SIZE = 5
 

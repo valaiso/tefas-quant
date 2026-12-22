@@ -159,6 +159,9 @@ def validate(out: Path, max_age_days: int = 6) -> dict:
         jump = [f"{f['c']} %{f['r']['1g']:.1f}" for f in funds if abs((f.get("r") or {}).get("1g") or 0) > 25]
         if jump:
             warnings.append(f"günlük getirisi ±%25'i aşan fon (bölünme / hatalı fiyat olabilir): {', '.join(jump[:5])}")
+        held = [f"{e['code']} ×{e['ratio']}" for e in meta.get("suspects") or [] if e.get("state") == "bekliyor"]
+        if held:
+            warnings.append(f"fiyatı hatalı görünen, hesaba alınmayan fon: {', '.join(held[:5])} ({len(held)})")
         top = [f for f in funds if f.get("g") in ("A+", "A")]
         if not top:
             errors.append("hiç A / A+ fon yok")

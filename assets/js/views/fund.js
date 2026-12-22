@@ -125,6 +125,9 @@ export async function render(app, route, store, opts = {}) {
   ${f.kap && f.kap.n > 0 && !f.cap?.concentration ? `<div class="notice">▦ <b>Portföy (KAP ${esc(f.kap.per || "")} raporu, ${esc((f.kap.date || "").slice(0, 10))}):</b>
     ${num(f.kap.n, 0)} hisse, hisselerin portföydeki payı %${num(f.kap.eq, 1)} · en büyük hisse ${esc(f.kap.name || "—")} %${num(f.kap.max, 1)} ·
     ilk 3 hisse %${num(f.kap.top3, 1)}, ilk 5 hisse %${num(f.kap.top5, 1)}.</div>` : ""}
+  ${f.sp ? `<div class="notice warn">⚠ <b>Hatalı görünen fiyat hesaba alınmadı:</b> TEFAS'ta ${dateTR(f.sp.date)} tarihinden itibaren görünen fiyat (${num(f.sp.price, 4)})
+    bir günde ${num(f.sp.ratio, 1)} katına çıktı, pay adedi ise neredeyse aynı kaldı. Puan ve getiriler önceki fiyatla (${num(f.sp.last, 4)}) hesaplanır. TEFAS kaydı düzeltirse
+    ya da fiyat 10 işlem günü aynı düzeyde kalırsa bu not kalkar.</div>` : ""}
   ${f.kp ? `<div class="notice">💰 <b>Kâr payı dağıtan fon:</b> son 5 yılda ${num(f.kp.n, 0)} dağıtım tespit edildi
     (sonuncusu ${dateTR(f.kp.last)}, yaklaşık %${num(f.kp.lastPct, 1)}${f.kp.y1 ? `; son 1 yılda toplam ~%${num(f.kp.y1, 1)}` : ""}).
     Getiriler, grafik ve skor dağıtılan kâr payı fona yeniden yatırılmış varsayımıyla (toplam getiri) hesaplanır.

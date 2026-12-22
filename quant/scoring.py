@@ -47,6 +47,7 @@ def load_panel(conn: sqlite3.Connection, table: str = "prices", start: str | Non
         for col in ("price", "shares", "investors", "size")
     }
     panel["splits"] = adjust_splits(panel)
+    panel["suspects"] = hold_suspect_prices(panel)
     panel["distributions"] = adjust_distributions(panel, conn) if table == "prices" else []
     return panel
 
@@ -127,6 +128,45 @@ def adjust_splits(panel: dict[str, pd.DataFrame]) -> list[dict]:
         shares.loc[before, code] = shares.loc[before, code] * k
         splits.append({"code": code, "date": day.strftime("%Y-%m-%d"), "factor": k})
     return splits
+
+
+def hold_suspect_prices(panel: dict[str, pd.DataFrame]) -> list[dict]:
+    """Hatalı görünen fiyatı hesaptan çıkarır (yerinde): o günlerin fiyatı ve büyüklüğü "yayımlanmamış" sayılır.
+
+    Örnek: SGK, 22.12.2026. Fiyat bir günde 1,01'den 6,74'e çıktı; pay adedi aynıydı, artışın tamamı yabancı hisse satırındaydı
+    (Londra'da peniyle yazılan iki hissenin sterlin sayılmasıyla uyumlu). Fon bir günde performans puanında 100'e çıkmıştı.
+
+    Kural: pay adedi değişmeden fiyat bir günde JUMP_RATIO katını aşar ve son JUMP_PEAK_DAYS günün en yükseğini de belirgin
+    geçerse (çökmüş fonun toparlanması değilse) beklemeye alınır. Fiyat JUMP_CONFIRM_DAYS işlem gününden önce eski düzeyine
+    dönerse o günler hata sayılıp atlanır ("geçici"); dönmezse fiyat gerçek kabul edilir ve veriye dokunulmaz. Süre dolmadan
+    veri biterse fiyat beklemede kalır ("bekliyor"). TEFAS kaydı düzeltirse son günler yeniden çekildiği için kural kendiliğinden kalkar."""
+    price, shares, size = panel["price"], panel["shares"], panel["size"]
+    jump = (price / price.ffill().shift(1)) > config.JUMP_RATIO
+    lo, hi = config.JUMP_SHARE_RANGE
+    events = []
+    for code in price.columns[jump.any()]:
+        s, sh = price[code].dropna(), shares[code].ffill()
+        v, days, k = s.to_numpy(copy=True), s.index, 1
+        base = v[0]  # beklemeye alınan günler atlanınca kalan son geçerli fiyat
+        while k < len(v):
+            sh_ratio = sh[days[k]] / sh[days[k - 1]] if sh[days[k - 1]] else np.inf
+            if not (v[k] > config.JUMP_RATIO * base and lo < sh_ratio < hi
+                    and v[k] > config.JUMP_BACK * np.nanmax(v[max(0, k - config.JUMP_PEAK_DAYS):k])):
+                base, k = v[k], k + 1
+                continue
+            end = k
+            while end < len(v) and v[end] > config.JUMP_BACK * base:
+                end += 1
+            if end - k >= config.JUMP_CONFIRM_DAYS:  # yeni düzeyde kaldı: gerçek
+                base, k = v[k], k + 1
+                continue
+            held = days[k:end]
+            price.loc[held, code] = np.nan
+            size.loc[held, code] = np.nan
+            events.append({"code": code, "date": held[0].strftime("%Y-%m-%d"), "price": round(float(v[end - 1]), 6), "last": round(float(base), 6),
+                           "ratio": round(float(v[k] / base), 2), "days": len(held), "state": "bekliyor" if end == len(v) else "geçici"})
+            v[k:end], k = np.nan, end
+    return events
 
 
 # TEFAS'ın "Serbest" şemsiyesi para piyasasından hisseye her stratejiyi tek
@@ -218,6 +258,7 @@ def compute_metrics(panel: dict[str, pd.DataFrame], funds: pd.DataFrame,
     inv_all = panel["investors"].ffill()
     frozen = ((sh.iloc[-10:].nunique() <= 1) & (sh.iloc[-60:-10].nunique() > 1)
               & (inv_all.iloc[-10:].nunique() <= 1))
+    held = {e["code"]: e for e in panel.get("suspects", []) if e["state"] == "bekliyor"}
     excluded = []
     keep = []
     private_skipped = 0
@@ -231,7 +272,9 @@ def compute_metrics(panel: dict[str, pd.DataFrame], funds: pd.DataFrame,
         if last_seen[code] < stale_cutoff:
             excluded.append({
                 "code": code, "name": name, "lastDate": last_seen[code].strftime("%Y-%m-%d"),
-                "reason": "TEFAS işlemi durdurulmuş" if halted else "Fiyat yayımlanmıyor",
+                "reason": ("TEFAS işlemi durdurulmuş" if halted else
+                           "Yayımlanan fiyat hatalı görünüyor (bir günde iki katını aştı), doğrulanması bekleniyor" if code in held else
+                           "Fiyat yayımlanmıyor"),
             })
         elif (halted and (recent_loss.get(code, 0) > 0.5 or size_loss.get(code, 0) > 0.9)) or frozen.get(code, False):
             # İşleme kapalı fonlar (ör. SPK kararıyla durdurulan Pardus/A1 Capital, Ekim 2026):
@@ -689,6 +732,7 @@ def run(conn: sqlite3.Connection) -> dict:
     print(f"[skor] {as_of}: {len(scored)} fon skorlandı, {len(excluded)} dışlandı,"
           f" {metrics.attrs['private_skipped']} özel fon alınmadı, {len(panel['splits'])} pay bölünmesi düzeltildi,"
           f" {len(panel.get('distributions', []))} kâr payı dağıtımı düzeltildi,"
+          f" {sum(e['state'] == 'bekliyor' for e in panel.get('suspects', []))} fonun fiyatı beklemede,"
           f" rf=%{rf*100:.1f}", flush=True)
     return {
         "as_of": as_of,

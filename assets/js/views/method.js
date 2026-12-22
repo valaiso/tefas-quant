@@ -20,7 +20,8 @@ export function render(app, _route, store) {
       <li><b>Evren:</b> Sıralamaya alınmayanlar: halka açık olmayan <b>özel fonlar</b>; son ${c.stalePriceDays} günde fiyatı yayımlanmayanlar;
         işlemleri durdurulup son 3 ayda %50'den fazla değer kaybeden ya da büyüklüğü %90'dan fazla eriyenler; pay adedi ve yatırımcı sayısı
         10 işlem günüdür hiç değişmeyenler (alım-satım fiilen durmuş); 60 işlem gününden kısa geçmişi olanlar.
-        Pay bölünmeleri (ör. İş Portföy TI2, fiyat 10.000'e bölündü) geçmiş fiyatlar oranlanarak düzeltilir.</li>
+        Pay bölünmeleri (ör. İş Portföy TI2, fiyat 10.000'e bölündü) geçmiş fiyatlar oranlanarak düzeltilir. Pay adedi belirgin değişmeden bir günde iki katını aşan fiyat hatalı olabileceği için
+        10 işlem günü beklemeye alınır: eski düzeyine dönerse o günler atlanır, dönmezse gerçek sayılır.</li>
       <li><b>Beş bileşen</b> 0–100 arası puanlanır ve ağırlıklandırılır.</li>
       <li><b>Cezalar ve ayarlar</b> uygulanır.</li>
       <li><b>Not:</b> kategori içi sıraya göre verilir: üst %32,5 A (Al), sonraki %35 B (İzle), %22,5 C (Zayıf), alt %10 D (Uzak Dur).

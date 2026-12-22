@@ -1410,6 +1410,21 @@ table.overlap td { text-align: center; }
 .rp-bulten .kp-since .kp-mon { width: 60px; }
 .rp-bulten .kp-since .kp-since-c { width: 104px; }
 .rp-bulten .kp-since .kp-diff { width: 92px; }
+/* Dar pencere (yalnızca ekran): sayfa A4'ten dar kalınca ad sütunu "BES K…" gibi kısalmasın. Getiri tablosunda sayı ve çubuk
+   sütunları daralır; portföy bileşiminde uzun ad alt satıra geçer. */
+@media screen and (min-width: 901px) and (max-width: 1000px) {
+  .rp-bulten .kp-ret .kp-m { width: 50px; }
+  .rp-bulten .kp-ret .kp-bar { width: 56px; }
+  .rp-bulten .kp-ret .kp-r { width: 62px; }
+  .rp-bulten .kp-ret .kp-r:nth-child(5) { width: 71px; }  /* "Yılbaşından" başlığı */
+  .rp-bulten .kp-ret .kp-i { width: 77px; }
+  .rp-bulten .kp-mix .kp-val { width: 64px; }
+  .rp-bulten .kp-mix .kp-sh { width: 42px; }
+  .rp-bulten .kp-mix .kp-prev { width: 54px; }
+}
+@media screen and (min-width: 761px) and (max-width: 1100px) {
+  .rp-bulten .bl-t.kp-mix td:first-child { white-space: normal; }
+}
 .rp-bulten .kp-legal { margin-top: 8px; padding-top: 7px; border-top: .6px solid var(--bl-hair); }
 .rp-bulten .kp-mkt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 24px; padding-top: 8px; border-top: 1.2px solid var(--bl-navy); }
 .rp-bulten .kp-mkt h3 { margin: 0 0 4px; font-size: 8.5px; line-height: 1.3; font-weight: 700; color: var(--bl-navy); }

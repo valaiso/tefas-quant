@@ -1,5 +1,5 @@
-"""E-posta şablonu (scripts/mail_template.py) ve iki e-posta: kaçırma, istemci güvenliği, Türkçe büyük harf, örnek
-veriden derleme, düz metin ve telefon bildirimi sınırları (ağa çıkmaz, göndermez)."""
+"""E-posta şablonu (scripts/mail_template.py) ve iki e-posta: resmî yazı düzeni, kaçırma, istemci güvenliği, Türkçe büyük
+harf, örnek veriden derleme, düz metin ve telefon bildirimi sınırları (ağa çıkmaz, göndermez)."""
 import datetime as dt
 import re
 import unittest
@@ -47,130 +47,112 @@ class Text(unittest.TestCase):
         self.assertEqual(mt.pct(65), "%65")
         self.assertEqual(mt.pct(100.0), "%100")
         self.assertEqual(mt.pct(12.5), "%12,5")
-        self.assertEqual(mt.dmy("2026-08-31"), "31.08.2026")
-        self.assertEqual(mt.dmy(dt.date(2027, 1, 4)), "04.01.2027")
-        self.assertIsNone(mt.dmy(None))
         self.assertEqual(mt.join_tr(["Koruyucu", "Dengeli", "Büyüme"]), "Koruyucu, Dengeli ve Büyüme")
         self.assertEqual(mt.join_tr(["Dengeli"]), "Dengeli")
-
-    def test_change_colours_keep_the_sign(self):
-        self.assertIn(mt.UP, mt.change_html("+15 puan"))
-        self.assertIn(mt.DOWN, mt.change_html("−5 puan"))
-        self.assertIn(">−5 puan<", mt.change_html("−5 puan"))
-        self.assertIn("font-weight:bold", mt.change_html("yeni"))
-        self.assertIn(mt.DIM, mt.change_html("aynı"))
 
 
 class Escaping(unittest.TestCase):
     def test_every_text_input_is_escaped(self):
-        rows = [{"c": "A&B", "n": "A&B <EMEKLİLİK> FONU", "w": 50, "tag": "yeni"}]
-        html = mt.document(
-            subject="A&B konu", preheader="A&B önizleme", doc_type="A&B tür", title="A&B başlık", dek="A&B dek",
-            meta=[("A&B", "A&B değer")], disclaimer="A&B not", site_url="https://example.org/a&b",
-            body=[mt.paragraph("A&B paragraf"), mt.section(1, "A&B bölüm", "A&B yan not"), mt.fund_table(rows),
-                  mt.removed_line([{"c": "A&B", "w": 15}]), mt.button("A&B düğme", "https://example.org/?a=1&b=2"),
-                  mt.signoff("A&B"), mt.attachments([("A&B belge", "A&B.pdf")])])
+        html, text = mt.letter(
+            subject="A&B konu", preheader="A&B önizleme", doc_type="A&B tür", date="A&B gün", konu="A&B <konu>",
+            paras=["A&B selam", "A&B paragraf"], link="https://example.org/?a=1&b=2", link_label="A&B düğme",
+            closing="A&B kapanış", files=["A&B belge (PDF)"], note="A&B not", sign="A&B imza")
         self.assertNotIn("A&B", html)
-        self.assertNotIn("<EMEKLİLİK>", html)
-        self.assertIn("A&amp;B &lt;EMEKLİLİK&gt; FONU", html)
+        self.assertIn("A&amp;B &lt;konu&gt;", html)
         self.assertIn('href="https://example.org/?a=1&amp;b=2"', html)
-        self.assertGreaterEqual(html.count("A&amp;B"), 16)
-
-    def test_bes_fund_code_and_name_escaped(self):
-        _, html, _ = bn.email_parts(bn.notice(bes_model()), "https://example.org/tefas-quant/")
-        self.assertIn("A&amp;B EMEKLİLİK FONU", html)
-        self.assertNotIn("A&B", html)
+        self.assertEqual(html.count("A&amp;B"), 12)
+        self.assertIn("Konu: A&B <konu>", text)  # düz metin olduğu gibi
 
 
-class EmailSafe(unittest.TestCase):
+def bes_mail(with_pdf=True, model=None):
+    with mock.patch.object(bn, "today_tr", return_value=dt.date(2027, 1, 4)):
+        return bn.email_parts(bn.notice(model or bes_model()), "https://example.org/tefas-quant/", with_pdf)
+
+
+class FormalLetter(unittest.TestCase):
+    """Gönderilen her rapor e-postası aynı düz, resmî yazıdır; ayrıntı ekteki PDF'tedir."""
     def setUp(self):
-        self.bes = bn.email_parts(bn.notice(bes_model(), {"CFA": "CFA ALTIN EMEKLİLİK FONU"}), "https://example.org/tefas-quant")[1]
-        self.month = monthly()[1]
+        self.mails = {"bes": bes_mail()[1:], "aylık": monthly()[1:]}
 
     def test_no_css_that_mail_clients_drop(self):
-        for html in (self.bes, self.month):
+        for html, _ in self.mails.values():
             low = html.lower()
             for bad in ("<style", "text-transform", "@font-face", "@import", "fonts.googleapis", "var(--",
-                        "background-image", "<link", "<script"):
+                        "background-image", "<link", "<script", "<img"):
                 self.assertNotIn(bad, low)
             for st in styles(html):
                 self.assertNotRegex(st, r"\b(flex|grid)\b", st)
             for fam in re.findall(r"font-family:([^;\"]*)", html):
                 self.assertTrue(fam.startswith("'Segoe UI',Arial,"), fam)  # Outlook: ilk yazı tipi Windows'ta olmalı
-
-    def test_structure(self):
-        for html in (self.bes, self.month):
             self.assertIn('<meta name="color-scheme" content="light">', html)
             self.assertIn("<!--[if mso]><table", html)                 # Outlook hayalet tablosu
-            self.assertIn("max-width:640px", html)
             self.assertIn("mso-hide:all", html)                        # gizli önizleme metni
-            self.assertIn(f"border-bottom:2px solid {mt.GOLD}", html)  # antet altında 2 px altın çizgi
-            self.assertRegex(html, r'<img src="https://example\.org/tefas-quant/assets/img/logo-64\.png" width="24" height="24" alt=""')
-            self.assertIn('href="https://example.org/tefas-quant/"', html)
+            self.assertIn(f"border-bottom:2px solid {mt.GOLD}", html)  # başlığın altında 2 px altın çizgi
             self.assertLess(len(html.encode("utf-8")), GMAIL_CLIP)
 
-    def test_uppercase_labels_are_written_in_turkish(self):
-        for word in ("BES MODEL PORTFÖYLERİ", "YENİLEME", "ÖNCEKİ", "SONRAKİ", "DEĞİŞİM", "ORAN", "FON"):
-            self.assertIn(f">{word}<", self.bes)
-        for word in ("AYLIK RAPOR", "DÖNEM", "TARİH", "EKLER", "BELGE", "TÜR"):
-            self.assertIn(f">{word}<", self.month)
-        self.assertNotRegex(self.bes + self.month, r"ÖNCEKI\b|DEĞIŞIM|YENILEME|TARIH\b")
+    def test_letter_order(self):
+        for name, (html, text) in self.mails.items():
+            for body in (html[html.index("<table"):], text):
+                parts = ["Konu:", "Sayın İlgili,", "ekte bilgilerinize sunulmuştur", "Raporu sitede aç", "Bilgilerinize sunar",
+                         "Saygılarımızla,", "Ekler:", "(PDF)", "yatırım tavsiyesi"]
+                at = [body.find(p) for p in parts]
+                self.assertNotIn(-1, at, (name, parts[at.index(-1)] if -1 in at else ""))
+                self.assertEqual(at, sorted(at), name)
+            self.assertNotIn("<h1", html)  # afiş başlık yok
+        self.assertIn(">BES MODEL PORTFÖYLERİ<", self.mails["bes"][0])
+        self.assertIn(">MODEL PORTFÖY RAPORU<", self.mails["aylık"][0])
 
 
 class Emails(unittest.TestCase):
     def test_monthly_letter(self):
         label, html, text = monthly()
         self.assertEqual(label, "Kasım 2026")
-        self.assertIn(">Kasım 2026 Model Performans Raporu</h1>", html)
-        self.assertIn(">03.12.2026<", html)
-        self.assertIn(">2 PDF<", html)
-        self.assertIn("TEFAS-Quant-Model-Raporu-Kasım-2026.pdf", html)
-        self.assertIn("TEFAS-Quant-Portfoy-Raporu-Kasım-2026.pdf", html)
+        self.assertIn(">3 Aralık 2026<", html)
         self.assertIn("S&amp;P 500", html)
         self.assertIn('href="https://example.org/tefas-quant/#/modelrapor"', html)
-        self.assertNotIn("Konu:", html)  # konu başlığa taşındı
         self.assertEqual(sr._subject(label), "TEFAS Quant | Kasım 2026 Model Performans Raporu")
-        # düz metin bugünkü gibi
         self.assertTrue(text.startswith("3 Aralık 2026\n\nKonu: Kasım 2026 Model Performans Raporu\n\nSayın İlgili,"))
         self.assertIn("Raporu sitede aç: https://example.org/tefas-quant/#/modelrapor", text)
-        self.assertIn("1. TEFAS Quant Model Performans Raporu – Kasım 2026 (PDF)", text)
-        self.assertIn("2. TEFAS Quant Kişisel Portföy Raporu – Kasım 2026 (PDF)", text)
+        for body in (html, text):
+            self.assertIn("1. TEFAS Quant Model Performans Raporu – Kasım 2026 (PDF)", body)
+            self.assertIn("2. TEFAS Quant Kişisel Portföy Raporu – Kasım 2026 (PDF)", body)
 
     def test_monthly_letter_without_portfolio(self):
         _, html, text = monthly(with_portfolio=False)
-        self.assertIn(">1 PDF<", html)
-        self.assertIn("Model raporu ekte sunulmuştur", html)
-        self.assertNotIn("Portfoy-Raporu", html)
-        self.assertNotIn("Kişisel Portföy Raporu", text)
+        for body in (html, text):
+            self.assertIn("1. TEFAS Quant Model Performans Raporu", body)
+            self.assertNotIn("Kişisel Portföy Raporu", body)
 
-    def test_bes_email(self):
-        n = bn.notice(bes_model(), {"CFA": "CFA ALTIN EMEKLİLİK FONU"})
-        _, html, text = bn.email_parts(n, "https://example.org/tefas-quant")
-        self.assertIn(">BES model portföyleri güncellendi</h1>", html)
-        for value in ("31.12.2026", "30.10.2026", "26.02.2027"):  # künye: yenileme, önceki, sonraki
-            self.assertIn(f">{value}<", html)
-        self.assertIn(">01</td>", html)
-        self.assertIn(">Sepet değişmedi<", html)
-        self.assertIn(">İlk kurulum<", html)            # Büyüme'nin önceki sepeti yok
-        self.assertIn(">+5 puan<", html)
-        self.assertIn(">−15 puan<", html)
-        self.assertIn("Sepetten çıkan: CFA (%15)", html)
-        self.assertIn("Dengeli sepeti güncellendi", html)  # önizleme metni
-        # düz metin: kilit bilgiler
-        for fact in ("31 Aralık 2026", "PPF  %100", "KEH  %25  yeni", "Sepetten çıkan: CFA (%15)", "26 Şubat 2027",
-                     "bir önceki yenilemeye (30 Ekim 2026)", "https://example.org/tefas-quant/#/bes?tab=model"):
+    def test_bes_letter(self):
+        subject, html, text = bes_mail()
+        self.assertEqual(subject, "TEFAS Quant | BES Model Portföyleri Yenileme Raporu – 31 Aralık 2026")
+        self.assertTrue(text.startswith("4 Ocak 2027\n\nKonu: BES Model Portföyleri Yenileme Raporu – 31 Aralık 2026\n\nSayın İlgili,"))
+        for fact in ("(Koruyucu, Dengeli ve Büyüme) 31 Aralık 2026 kapanış fiyatlarıyla yeniden kurulmuştur",
+                     "Koruyucu modelinin sepeti değişmemiştir: PPF %100.",
+                     "Dengeli modelinin yeni sepeti: PPF %50, GCN %25, KEH %25. Sepete giren: KEH. Sepetten çıkan: CFA (%15).",
+                     "Büyüme modelinin sepeti ilk kez kurulmuştur: A&B %50, GCN %50.",
+                     "bir önceki yenilemeye (30 Ekim 2026) göre", "Bir sonraki yenileme 26 Şubat 2027",
+                     "https://example.org/tefas-quant/#/besrapor",
+                     "1. TEFAS Quant BES Model Portföyleri Yenileme Raporu – 31 Aralık 2026 (PDF)"):
             self.assertIn(fact, text)
+            self.assertIn(mt.esc(fact), html)
+
+    def test_bes_letter_without_pdf_says_so(self):
+        _, html, text = bes_mail(with_pdf=False)
+        for body in (html, text):
+            self.assertIn("PDF dosyası bu kez hazırlanamadığı için", body)
+            self.assertNotIn("ekte bilgilerinize", body)
+            self.assertNotIn("Ekler:", body)
+            self.assertNotIn("ve eki", body)
 
     def test_first_ever_formation(self):
         m = bes_model()
         for p in m["profiles"].values():
             p["history"] = p["history"][-1:]
-        _, html, text = bn.email_parts(bn.notice(m), "https://example.org/tefas-quant")
-        self.assertEqual(html.count(">İlk kurulum<"), 3)
-        self.assertNotIn(">DEĞİŞİM<", html)
-        self.assertIn("kapanış fiyatlarıyla kuruldu", html)
-        self.assertIsNotNone(re.search(rf'color:{mt.MUTE};[^"]*">&mdash;</div>', html))  # önceki yenileme yok
-        self.assertIn("kapanış fiyatlarıyla kurulmuştur. Yeni sepetler aşağıda", text)
+        _, _, text = bes_mail(model=m)
+        self.assertEqual(text.count("sepeti ilk kez kurulmuştur"), 3)
+        self.assertIn("kapanış fiyatlarıyla kurulmuştur.", text)
+        self.assertNotIn("bir önceki yenilemeye", text)
 
 
 class Push(unittest.TestCase):

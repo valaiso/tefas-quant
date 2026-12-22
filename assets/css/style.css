@@ -1371,6 +1371,15 @@ table.overlap td { text-align: center; }
 .rp-bulten .fa-cats2 .fa-kname { width: 132px; }
 .rp-bulten .fa-cats2 .fa-kgap { width: 12px; }
 
+/* ---- BES Yenileme Raporu (besreport.js): sütun ızgarası */
+.rp-bulten .bs-basket .bs-cat { width: 100px; }
+.rp-bulten .bs-basket .bs-w { width: 52px; }
+.rp-bulten .bs-basket .bs-d { width: 64px; }
+.rp-bulten .bs-trend .bs-class, .rp-bulten .bs-ret .bs-class { width: 208px; }
+.rp-bulten .bs-ret .bs-range { display: block; font-size: 6.5px; font-weight: 400; letter-spacing: 0; color: var(--bl-mute); }
+.rp-bulten .bs-past .bs-date { width: 64px; }
+.rp-bulten .bl-t.bs-past td.wrap { white-space: normal; }
+
 /* ---- Kişisel Portföy Raporu (personal.js): sütun ızgarası */
 .rp-bulten .bl-t .kp-val { width: 78px; }
 .rp-bulten .bl-t .kp-sh { width: 44px; }
@@ -1476,4 +1485,8 @@ table.overlap td { text-align: center; }
   .rp-bulten .fa-cats .fa-kval, .rp-bulten .fa-cats2 .fa-kval { width: 70px; }
   .rp-bulten .fa-cats .fa-kgap, .rp-bulten .fa-cats2 .fa-kgap { width: 8px; }
   .rp-bulten .fa-cats .bzh { width: 34%; }
+  .rp-bulten .bs-basket .bs-w { width: 48px; }
+  .rp-bulten .bs-basket .bs-d { width: 56px; }
+  .rp-bulten .bs-trend .bs-class { width: 132px; }
+  .rp-bulten .bs-trend td:first-child { white-space: normal; }
 }

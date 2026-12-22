@@ -1,7 +1,7 @@
-"""BES model portföyleri yenilenince e-posta ve telefon bildirimi.
+"""BES model portföyleri yenilenince e-posta (resmî yazı + PDF eki) ve telefon bildirimi.
 
     python scripts/bes_notify.py check --site-url https://valaiso.github.io/tefas-quant
-    python scripts/bes_notify.py send  --site-url https://valaiso.github.io/tefas-quant [--test] [--dry-run]
+    python scripts/bes_notify.py send  --site-url https://valaiso.github.io/tefas-quant --pdf bes-rapor.pdf [--test] [--dry-run]
 
 BES modelleri (Koruyucu, Dengeli, Büyüme) iki ayda bir, çift ayların son işlem gününde yeniden kurulur (bes.py,
 PERIOD_MONTHS). Yeni sepet ertesi iş gününün fiyatı gelince siteye çıkar. Günlük yayın her bittiğinde
@@ -10,9 +10,10 @@ PERIOD_MONTHS). Yeni sepet ertesi iş gününün fiyatı gelince siteye çıkar.
   check  yayındaki bes_model.json'dan son yenileme gününü okur; GITHUB_OUTPUT'a formed=<gün> ve due=true|false
          yazar. due yalnızca yenilemenin giriş günü üzerinden NOTIFY_DAYS günden az geçtiyse true olur; böylece
          eski bir yenileme (ilk kurulumda ya da önbellek kaybolunca) yeniden bildirilmez.
-  send   yeni sepetleri ve önceki yenilemeye göre değişiklikleri e-postayla, kısa özetini telefona (TEFAS Quant ana
-         ekran uygulamasına Web Push) gönderir. En az biri giderse bes-notified.flag yazar (--test hariç); iş akışı
-         bunu önbelleğe kaydeder ve aynı yenileme için tekrar göndermez.
+  send   resmî yazıyı ekinde BES Yenileme Raporu PDF'iyle (sitedeki #/besrapor sayfası; iş akışı basar) e-postayla,
+         kısa özetini telefona (TEFAS Quant ana ekran uygulamasına Web Push) gönderir. PDF yoksa ya da başka bir
+         yenilemeye aitse yazı eksiz gider ve bunu söyler. En az biri giderse bes-notified.flag yazar (--test hariç);
+         iş akışı bunu önbelleğe kaydeder ve aynı yenileme için tekrar göndermez.
 
 Ortam değişkenleri (GitHub Actions secret, depoda tutulmaz):
     MAIL_USER, MAIL_APP_PASSWORD, MAIL_TO        e-posta (aylık rapor e-postasıyla ortak)
@@ -177,42 +178,62 @@ def _preheader(n: dict) -> str:
     return f"{tarih(n['formed'])} yenilemesi" + (f": {'; '.join(parts)}." if parts else ".")
 
 
-def email_parts(n: dict, site_url: str) -> tuple[str, str, str]:
-    """E-posta: konu, HTML gövde (mail_template, "BES yenileme" eşlemesi) ve düz metin gövde."""
-    link = f"{site_url.rstrip('/')}/#/bes?tab=model"
+def _profile_line(p: dict) -> str:
+    """Yazıda bir modelin tek cümlelik özeti (ayrıntı PDF'te)."""
+    basket = ", ".join(f"{r['c']} {mt.pct(r['w'])}" for r in p["rows"])
+    if not p["prevDate"]:
+        return f"{p['label']} modelinin sepeti ilk kez kurulmuştur: {basket}."
+    if p["same"]:
+        return f"{p['label']} modelinin sepeti değişmemiştir: {basket}."
+    added = mt.join_tr([r["c"] for r in p["rows"] if r["tag"] == "yeni"])
+    removed = mt.join_tr([f"{r['c']} ({mt.pct(r['w'])})" for r in p["removed"]])
+    return (f"{p['label']} modelinin yeni sepeti: {basket}." + (f" Sepete giren: {added}." if added else "")
+            + (f" Sepetten çıkan: {removed}." if removed else ""))
+
+
+def pdf_name(n: dict) -> str:
+    """Ekin dosya adı: TEFAS-Quant-BES-Yenileme-Raporu-31-Aralık-2026.pdf (aylık raporun ekleriyle aynı düzen)."""
+    return f"TEFAS-Quant-BES-Yenileme-Raporu-{tarih(n['formed']).replace(' ', '-')}.pdf"
+
+
+def pdf_ok(path: str | None, formed: str) -> bool:
+    """Basılan PDF bu yenilemenin raporu mu: boş değil ve başlığı 'BES Yenileme Raporu <gün>' (besreport.js yazar).
+    Sayfa açılamadıysa ya da site eski veriyi gösterdiyse başlık tutmaz; yanlış rapor eklenmez."""
+    if not path or not Path(path).exists():
+        return False
+    data = Path(path).read_bytes()
+    return len(data) > 10_000 and f"BES Yenileme Raporu {formed}".encode() in data
+
+
+def email_parts(n: dict, site_url: str, with_pdf: bool = True) -> tuple[str, str, str]:
+    """E-posta: konu, HTML ve düz metin gövde (mail_template.letter; tablo yok, ayrıntılar PDF ekinde)."""
     when = tarih(n["formed"])
     prev = next((p["prevDate"] for p in n["profiles"] if p["prevDate"]), None)
-    again = "yeniden " if prev else ""  # önceki sepet yoksa ilk kurulum
-    subject = f"TEFAS Quant | BES Model Portföyleri Güncellendi – {when}"
-    intro = (f"TEFAS Quant BES model portföyleri (Koruyucu, Dengeli ve Büyüme) {when} kapanış fiyatlarıyla {again}"
-             f"kurulmuştur. Yeni sepetler{f' ve bir önceki yenilemeye ({tarih(prev)}) göre değişiklikler' if prev else ''} "
-             "aşağıda yer almaktadır.")
-    closing = (f"Bir sonraki yenileme {tarih(n['next'])} kapanışıyla yapılacaktır. BES'te fon dağılımı yılda 12 kez "
-               "değiştirilebilir; iki aylık yenileme bunun 6'sını kullanır.")
-    note = ("Model sepetleri geçmiş fiyatlardan kurallı olarak oluşturulur; geçmiş getiri gelecekteki sonuçların "
-            "göstergesi değildir. Bu e-posta yatırım tavsiyesi niteliği taşımaz.")
-
-    body, blocks_text = [mt.paragraph("Sayın İlgili,", top=26), mt.paragraph(intro)], []
-    for i, p in enumerate(n["profiles"], 1):
-        first = not p["prevDate"]  # bu profilin önceki sepeti yok: değişim sütunu yerine yan not
-        body.append(mt.section(i, p["label"], "Sepet değişmedi" if p["same"] else "İlk kurulum" if first else ""))
-        body.append(mt.fund_table(p["rows"], change=not first))
-        body.append(mt.removed_line(p["removed"]))
-        head = f"{p['label']}{' — sepet değişmedi' if p['same'] else ''}"
-        removed = ", ".join(f"{r['c']} (%{r['w']})" for r in p["removed"])
-        blocks_text.append(
-            f"{head}\n" + "\n".join(f"  {r['c']:<4} %{r['w']:<3} {r['tag']:<10} {r['n']}" for r in p["rows"])
-            + (f"\n  Sepetten çıkan: {removed}" if removed else ""))
-    body += [mt.paragraph(closing, top=28), mt.button("BES modellerini sitede aç", link), mt.signoff()]
-
-    body_html = mt.document(
-        subject=subject, preheader=_preheader(n), doc_type="BES Model Portföyleri",
-        title="BES model portföyleri güncellendi", dek=f"{when} kapanış fiyatlarıyla {again}kuruldu",
-        meta=[("Yenileme", mt.dmy(n["formed"])), ("Önceki", mt.dmy(prev)), ("Sonraki", mt.dmy(n.get("next")))],
-        body=body, disclaimer=note, site_url=site_url)
-    body_text = (f"Konu: BES model portföyleri güncellendi ({when})\n\nSayın İlgili,\n\n{intro}\n\n"
-                 + "\n\n".join(blocks_text) + f"\n\n{closing}\n\nBES modellerini sitede aç: {link}\n\n"
-                 f"Saygılarımızla,\nTEFAS Quant\n\n{note}\n")
+    konu = f"BES Model Portföyleri Yenileme Raporu – {when}"
+    models = mt.join_tr([p["label"] for p in n["profiles"]])
+    ppf = any(r["c"] == "PPF" for p in n["profiles"] for r in p["rows"])  # para piyasası payı yalnızca trend kuralıyla gelir
+    paras = [
+        "Sayın İlgili,",
+        f"TEFAS Quant BES model portföyleri ({models}) {when} kapanış fiyatlarıyla {'yeniden ' if prev else ''}kurulmuştur. "
+        + ("Yenilemeye ait rapor ekte bilgilerinize sunulmuştur." if with_pdf
+           else "Yenileme raporunun PDF dosyası bu kez hazırlanamadığı için yazıya eklenememiştir."),
+        " ".join(_profile_line(p) for p in n["profiles"]),
+        *(["PPF, kendi emeklilik şirketinizin para piyasası fonudur."] if ppf else []),
+        "Raporda her modelin yeni sepeti"
+        + (f", bir önceki yenilemeye ({tarih(prev)}) göre değişiklikler" if prev else "")
+        + (", trend kuralının etkisi" if ppf else "") + ", kıyaslarla karşılaştırmalı dönem getirileri ve son yenilemelerin sepetleri yer almaktadır.",
+        (f"Bir sonraki yenileme {tarih(n['next'])} kapanışıyla yapılacaktır. " if n.get("next") else "")
+        + "BES'te fon dağılımı yılda 12 kez değiştirilebilir; iki aylık yenileme bunun 6'sını kullanır.",
+        f"Rapora aşağıdaki bağlantıdan {'da ' if with_pdf else ''}ulaşabilirsiniz.",
+    ]
+    subject = f"TEFAS Quant | {konu}"
+    body_html, body_text = mt.letter(
+        subject=subject, preheader=_preheader(n), doc_type="BES Model Portföyleri", date=tarih(today_tr().isoformat()),
+        konu=konu, paras=paras, link=f"{site_url.rstrip('/')}/#/besrapor",
+        closing="Bilgilerinize sunar, iyi çalışmalar dileriz.",
+        files=[f"TEFAS Quant {konu} (PDF)"] if with_pdf else [],
+        note=("Model sepetleri geçmiş fiyatlardan kurallı olarak oluşturulur; geçmiş getiri gelecekteki sonuçların "
+              f"göstergesi değildir. Bu e-posta{' ve eki' if with_pdf else ''} yatırım tavsiyesi niteliği taşımaz."))
     return subject, body_html, body_text
 
 
@@ -223,7 +244,8 @@ def fetch_json(url: str) -> dict:
         return json.loads(r.read().decode("utf-8"))
 
 
-def send_mail(subject: str, body_html: str, body_text: str) -> bool:
+def send_mail(subject: str, body_html: str, body_text: str, pdf: tuple[str, str] | None = None) -> bool:
+    """pdf: (dosya yolu, ekteki adı)."""
     user = os.environ.get("MAIL_USER", "").strip()
     pw = os.environ.get("MAIL_APP_PASSWORD", "").replace(" ", "").strip()
     to = [a.strip() for a in os.environ.get("MAIL_TO", "").split(",") if a.strip()]
@@ -236,6 +258,8 @@ def send_mail(subject: str, body_html: str, body_text: str) -> bool:
     msg["To"] = ", ".join(to)
     msg.set_content(body_text)
     msg.add_alternative(body_html, subtype="html")
+    if pdf:
+        msg.add_attachment(Path(pdf[0]).read_bytes(), maintype="application", subtype="pdf", filename=pdf[1])
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=60) as s:
             s.login(user, pw)
@@ -307,6 +331,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("action", choices=("check", "send"))
     ap.add_argument("--site-url", required=True)
+    ap.add_argument("--pdf", default=None, help="e-postanın eki: basılmış BES Yenileme Raporu")
     ap.add_argument("--test", action="store_true", help="deneme: başlığa [Deneme] eklenir, işaret yazılmaz")
     ap.add_argument("--dry-run", action="store_true", help="göndermeden içeriği yazdır")
     ap.add_argument("--html-out", default=None, help="--dry-run ile e-posta HTML'ini bu dosyaya yaz")
@@ -337,18 +362,21 @@ def main() -> int:
     except (OSError, ValueError):
         names = {}  # çıkan fonların adı yerine kodu yazılır
     n = notice(model, names)
-    subject, body_html, body_text = email_parts(n, site)
+    with_pdf = pdf_ok(args.pdf, formed)
+    if not with_pdf:
+        print(f"::warning::BES Yenileme Raporu PDF'i yok ya da {formed} yenilemesine ait değil; e-posta eksiz gidiyor")
+    subject, body_html, body_text = email_parts(n, site, with_pdf)
     push = push_message(n)
     if args.test:
         subject = f"[Deneme] {subject}"
         push = {**push, "title": f"[Deneme] {push['title']}", "tag": f"{push['tag']}-deneme"}
     if args.dry_run:
-        print(f"Konu: {subject}\n\n{body_text}\n--- telefon ---\n{json.dumps(push, ensure_ascii=False, indent=1)}")
+        print(f"Konu: {subject}\nEk: {pdf_name(n) if with_pdf else 'yok'}\n\n{body_text}\n--- telefon ---\n{json.dumps(push, ensure_ascii=False, indent=1)}")
         if args.html_out:
             Path(args.html_out).write_text(body_html, encoding="utf-8")
         return 0
 
-    mailed = send_mail(subject, body_html, body_text)
+    mailed = send_mail(subject, body_html, body_text, (args.pdf, pdf_name(n)) if with_pdf else None)
     pushed = send_push(push)
     if (mailed or pushed) and not args.test:
         FLAG.write_text(f"{formed} e-posta={mailed} telefon={pushed}\n", encoding="utf-8")

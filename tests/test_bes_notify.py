@@ -100,15 +100,38 @@ class Messages(unittest.TestCase):
         self.assertEqual(p["tag"], "tq-bes-2026-12-31")
         self.assertEqual(p["url"], "/tefas-quant/#/bes?tab=model")
 
-    def test_email(self):
-        subject, body_html, text = bn.email_parts(self.n, "https://example.org/tefas-quant/")
-        self.assertEqual(subject, "TEFAS Quant | BES Model Portföyleri Güncellendi – 31 Aralık 2026")
-        self.assertIn("https://example.org/tefas-quant/#/bes?tab=model", body_html)
-        self.assertIn("A&amp;B", body_html)        # fon kodu ve adı HTML'de kaçırılır
-        self.assertNotIn("A&B EMEKLİLİK", body_html)
-        self.assertIn("Sepetten çıkan: CFA (%15)", text)
-        self.assertIn("26 Şubat 2027", text)        # sonraki yenileme
-        self.assertIn("bir önceki yenilemeye (30 Ekim 2026)", text)
+
+class Attachment(unittest.TestCase):
+    """E-postanın eki: yalnızca bu yenilemeye ait, düzgün basılmış rapor eklenir."""
+    def pdf(self, d, title="TEFAS Quant BES Yenileme Raporu 2026-12-31", size=20_000):
+        f = Path(d) / "bes-rapor.pdf"
+        f.write_bytes(b"%PDF-1.4\n/Title (" + title.encode() + b")\n" + b"0" * size)
+        return str(f)
+
+    def test_only_this_renewals_report(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertTrue(bn.pdf_ok(self.pdf(d), "2026-12-31"))
+            self.assertFalse(bn.pdf_ok(self.pdf(d), "2026-10-30"))                      # başka yenilemenin raporu
+            self.assertFalse(bn.pdf_ok(self.pdf(d, title="TEFAS Quant"), "2026-12-31"))  # sayfa açılamadı
+            self.assertFalse(bn.pdf_ok(self.pdf(d, size=10), "2026-12-31"))
+            self.assertFalse(bn.pdf_ok(str(Path(d) / "yok.pdf"), "2026-12-31"))
+        self.assertFalse(bn.pdf_ok(None, "2026-12-31"))
+
+    def test_page_title_is_the_one_checked_here(self):
+        js = (Path(bn.__file__).parents[1] / "assets/js/views/besreport.js").read_text(encoding="utf-8")
+        self.assertIn("document.title = `TEFAS Quant BES Yenileme Raporu ${formed}`", js)
+
+    def test_mail_carries_the_letter_and_the_pdf(self):
+        smtp = mock.MagicMock()
+        env = {"MAIL_USER": "a@example.org", "MAIL_APP_PASSWORD": "x", "MAIL_TO": "b@example.org"}
+        n = bn.notice(model())
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(bn.smtplib, "SMTP_SSL", smtp), contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(bn.send_mail(*bn.email_parts(n, "https://example.org/tefas-quant"), (self.pdf(d), bn.pdf_name(n))))
+        msg = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
+        self.assertEqual([(a.get_content_type(), a.get_filename()) for a in msg.iter_attachments()],
+                         [("application/pdf", "TEFAS-Quant-BES-Yenileme-Raporu-31-Aralık-2026.pdf")])
+        self.assertIn("ekte bilgilerinize sunulmuştur", msg.get_body(("html",)).get_content())
 
 
 class Sending(unittest.TestCase):
@@ -133,6 +156,8 @@ class Sending(unittest.TestCase):
         code, out = self.run_main("send", "--dry-run", "--test")
         self.assertEqual(code, 0)
         self.assertIn("Konu: [Deneme] TEFAS Quant | BES Model", out)
+        self.assertIn("Ek: yok", out)  # --pdf verilmedi: yazı eksiz gider ve günlükte uyarı kalır
+        self.assertIn("::warning::BES Yenileme Raporu PDF'i yok", out)
         self.assertIn("[Deneme] BES model portföyleri güncellendi", out)
 
     def test_without_secrets_nothing_is_sent_and_no_flag(self):

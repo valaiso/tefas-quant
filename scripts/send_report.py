@@ -54,8 +54,7 @@ def _file_names(label: str) -> tuple[str, str]:
 
 
 def _letter(rep: dict, site_url: str, with_portfolio: bool = False) -> tuple[str, str, str]:
-    """Resmi yazı: konu etiketi, HTML gövde (mail_template, "Aylık rapor" eşlemesi) ve düz metin gövde
-    (tablo yok; ayrıntılar PDF ekinde)."""
+    """Resmî yazı (mail_template.letter): konu etiketi, HTML gövde ve düz metin gövde (tablo yok; ayrıntılar PDF ekinde)."""
     models = rep["models"]
     ref = next((m for m in models if m["kind"] == "fon"), models[0])
     e = _last_full(ref["dates"])
@@ -63,7 +62,6 @@ def _letter(rep: dict, site_url: str, with_portfolio: bool = False) -> tuple[str
     label = f"{MONTHS[int(month[5:7]) - 1]} {month[:4]}"
     today = _today_tr()
     date_txt = f"{today.day} {MONTHS[today.month - 1]} {today.year}"
-    link = f"{site_url}/#/modelrapor"
     paras = [
         "Sayın İlgili,",
         f"TEFAS Quant model portföylerinin {label} dönemine ait aylık performans raporu ekte bilgilerinize sunulmuştur.",
@@ -81,32 +79,17 @@ def _letter(rep: dict, site_url: str, with_portfolio: bool = False) -> tuple[str
             "tahvil faizleri, Türkiye eurobond 2 yıllık faizi ve Türkiye 5 yıllık CDS'inin son 24 aylık ay sonu değerleri "
             "grafik ve tabloyla verilmektedir."] if with_portfolio else []),
         "Raporun güncel hâline aşağıdaki bağlantıdan da ulaşabilirsiniz.",
-        "Bilgilerinize sunar, iyi çalışmalar dileriz.",
     ]
     note = ("Model getirileri fon fiyatlarından, vergi öncesi ve geriye dönük test olarak hesaplanmıştır; geçmiş getiri "
             "gelecekteki sonuçların göstergesi değildir. Bu e-posta ve eki yatırım tavsiyesi niteliği taşımaz.")
     ek = [f"TEFAS Quant Model Performans Raporu – {label} (PDF)"]
     if with_portfolio:
         ek.append(f"TEFAS Quant Kişisel Portföy Raporu – {label} (PDF)")
-
-    # HTML: konu ve tarih başlığa ve künyeye taşınır; ekler imzadan sonra numarasız listede (dosya adlarıyla)
-    files = [(f"TEFAS Quant Model Performans Raporu – {label}", _file_names(label)[0])]
-    if with_portfolio:
-        files.append((f"TEFAS Quant Kişisel Portföy Raporu – {label}", _file_names(label)[1]))
-    body = [mt.paragraph(paras[0], top=26), *(mt.paragraph(t) for t in paras[1:-1]),
-            mt.button("Raporu sitede aç", link),
-            mt.paragraph(paras[-1], top=24), mt.signoff(top=16), mt.attachments(files)]
-    html = mt.document(
+    html, text = mt.letter(
         subject=_subject(label),
         preheader=f"{label} Model Performans Raporu{' ve Kişisel Portföy Raporu' if with_portfolio else ''} ektedir.",
-        doc_type="Aylık Rapor",
-        title=f"{label} Model Performans Raporu",
-        dek=("Model raporu ve kişisel portföy raporu ekte sunulmuştur" if with_portfolio
-             else "Model raporu ekte sunulmuştur"),
-        meta=[("Dönem", label), ("Tarih", mt.dmy(today)), ("Ekler", f"{len(files)} PDF")],
-        body=body, disclaimer=note, site_url=site_url)
-    text = (f"{date_txt}\n\nKonu: {label} Model Performans Raporu\n\n" + "\n\n".join(paras)
-            + f"\n\nRaporu sitede aç: {link}\n\nSaygılarımızla,\nTEFAS Quant\n\nEkler:\n" + "\n".join(f"{i + 1}. {e}" for i, e in enumerate(ek)) + f"\n{note}\n")
+        doc_type="Model Portföy Raporu", date=date_txt, konu=f"{label} Model Performans Raporu", paras=paras,
+        link=f"{site_url}/#/modelrapor", closing="Bilgilerinize sunar, iyi çalışmalar dileriz.", files=ek, note=note)
     return label, html, text
 
 

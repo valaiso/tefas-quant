@@ -433,7 +433,8 @@ function basketHtml(p, idp, m, bench) {
   return `
   <section class="card">
     <div class="card-head"><h2>${esc(p.label)} sepet</h2>
-      <span class="sub">${dateTR(p.formed)} kuruldu · ${dateTR(p.entry)} alış · sonraki yenileme ${dateTR(m.nextRebalance)}</span></div>
+      <span class="sub">${dateTR(p.formed)} kuruldu · ${dateTR(p.entry)} alış · sonraki yenileme ${dateTR(m.nextRebalance)}</span>
+      <a class="btn btn-sm" href="#/besrapor">Yenileme raporu (PDF)</a></div>
     <p class="dim">${esc(p.desc || "")}</p>
     <div class="kpi-row">
       <div><span>Dönem başından bugüne</span><b class="${(p.sinceEntry ?? 0) >= 0 ? "up" : "down"}">${pct(p.sinceEntry, 2)}</b></div>

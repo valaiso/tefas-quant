@@ -14,6 +14,7 @@ import * as modelreport from "./views/modelreport.js";
 import * as personal from "./views/personal.js";
 import * as model from "./views/model.js";
 import * as bes from "./views/bes.js";
+import * as besreport from "./views/besreport.js";
 import * as karne from "./views/karne.js";
 import * as stocks from "./views/stocks.js";
 
@@ -25,6 +26,7 @@ const VIEWS = {
   genel: { mod: overview, title: "Genel Bakış", eyebrow: "PİYASA ÖZETİ" },
   siralama: { mod: ranking, title: "Fon Sıralaması", eyebrow: "KATEGORİ İÇİ DERECELENDİRME" },
   bes: { mod: bes, title: "BES Fonları", eyebrow: "BİREYSEL EMEKLİLİK FONLARI" },
+  besrapor: { mod: besreport, title: "BES Yenileme Raporu", eyebrow: "BES MODEL PORTFÖYLERİ", nav: "bes" },
   fon: { mod: fund, title: "Fon Detayı", eyebrow: "FON ANALİZİ", nav: "genel" },
   karsilastir: { mod: compare, title: "Fon Karşılaştırma", eyebrow: "FON KIYASLAMA" },
   backtest: { mod: backtest, title: "Quant / Backtest", eyebrow: "GEÇMİŞ A+ PERFORMANSI" },

@@ -3,7 +3,8 @@ name: BES model yenileme bildirimi
 # BES modelleri (Koruyucu, Dengeli, Büyüme) iki ayda bir, çift ayların son işlem gününde yeniden kurulur; yeni sepet
 # ertesi iş gününün fiyatı gelince siteye çıkar. Günlük yayın (update.yml) her bittiğinde bu iş yayındaki
 # bes_model.json'a bakar. Son yenileme yeniyse (giriş günü üzerinden 10 günden az geçtiyse) ve bildirimi daha önce
-# gitmediyse yeni sepetleri e-postayla, kısa özetini telefona (TEFAS Quant ana ekran uygulamasına Web Push) gönderir.
+# gitmediyse resmî yazıyı ekinde BES Yenileme Raporu PDF'iyle (sitedeki #/besrapor) e-postayla, kısa özetini telefona
+# (TEFAS Quant ana ekran uygulamasına Web Push) gönderir.
 # Her yenileme için bir kez gider (önbellekteki işaret); gönderim başarısız olursa sonraki yayında yeniden denenir.
 #
 # Gerekli secret'lar: MAIL_USER, MAIL_APP_PASSWORD, MAIL_TO (aylık rapor e-postasıyla ortak);
@@ -59,6 +60,16 @@ jobs:
           path: bes-notified.flag
           key: bes-bildirim-${{ steps.son.outputs.formed }}
 
+      # Aylık raporla aynı baskı komutu. Basılamazsa e-posta eksiz gider ve bunu söyler (bes_notify.py → pdf_ok).
+      - name: Raporu PDF'e bas
+        if: steps.mod.outputs.deneme == 'true' || (steps.son.outputs.due == 'true' && steps.isaret.outputs.cache-hit != 'true')
+        continue-on-error: true
+        run: |
+          google-chrome --headless=new --no-sandbox --disable-gpu --no-pdf-header-footer --window-size=1280,1600 \
+            --run-all-compositor-stages-before-draw --virtual-time-budget=20000 \
+            --print-to-pdf=bes-rapor.pdf "${SITE_URL}/?t=$(date +%s)#/besrapor"
+          ls -la bes-rapor.pdf
+
       - name: Bildirimleri gönder
         if: steps.mod.outputs.deneme == 'true' || (steps.son.outputs.due == 'true' && steps.isaret.outputs.cache-hit != 'true')
         env:
@@ -70,7 +81,7 @@ jobs:
           DENE: ${{ steps.mod.outputs.deneme == 'true' && '--test' || '' }}
         run: |
           pip install -q pywebpush==2.5.0
-          python scripts/bes_notify.py send --site-url "${SITE_URL}" ${DENE}
+          python scripts/bes_notify.py send --site-url "${SITE_URL}" --pdf bes-rapor.pdf ${DENE}
 
       - name: Gönderildi işaretini kaydet
         if: steps.mod.outputs.deneme != 'true' && hashFiles('bes-notified.flag') != ''

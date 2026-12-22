@@ -608,7 +608,8 @@ table.bt-grades td { white-space: nowrap; }
 .rp-toolbar h2 { font-size: 1.1rem; }
 .rp-toolbar p { margin: 2px 0 0; font-size: .84rem; }
 .rp-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.rp-doc { display: grid; gap: 22px; justify-items: center; }
+/* minmax(0, …): sayfa A4 oranını korumak için pencereden geniş olmasın, tablo da sayfayı genişletmesin */
+.rp-doc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; justify-items: center; }
 
 /* Sayfa her zaman açık renkte (rapor kâğıdı), A4 oranında */
 .rp-page {
@@ -618,6 +619,8 @@ table.bt-grades td { white-space: nowrap; }
   border-radius: 6px; box-shadow: 0 10px 40px rgba(15, 35, 70, .16), 0 1px 3px rgba(15, 35, 70, .08);
   display: flex; flex-direction: column; overflow: hidden; font-size: 10.5px; line-height: 1.35;
 }
+/* Ekranda içerik A4 oranına sığmazsa (dar pencere, tablet) sayfa uzar, altı kesilmez: "hidden" uzamayı engeller, "clip" engellemez */
+@media screen { .rp-page { overflow: clip; } }
 .rp-page .up { color: var(--rp-up); }
 .rp-page .down { color: var(--rp-down); }
 .rp-cover {
@@ -1421,7 +1424,6 @@ table.overlap td { text-align: center; }
 /* ---- telefon (≤ 760 px, yalnızca ekran): sayfa uzar, yan boşluk 16 px, göstergeler 2 × 2, bloklar alt alta.
    Geniş tablolar kendi bloğunda kayar (.bl-scroll); "fit" tablolar kaymaz: .opt sütunlar gizlenir, .wrap hücreler satır kırar */
 @media screen and (max-width: 760px) {
-  .rp-doc.rp-bulten { grid-template-columns: minmax(0, 1fr); }  /* geniş tablo sayfayı genişletmesin, bloğunda kaysın */
   .rp-bulten .rp-page { min-width: 0; aspect-ratio: auto; height: auto; overflow: visible; font-size: 10px; }
   .rp-bulten .bl-band { height: 40px; padding: 0 16px; }
   .rp-bulten .bl-brand i, .rp-bulten .bl-series { display: none; }

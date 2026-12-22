@@ -1,0 +1,80 @@
+name: BES model yenileme bildirimi
+
+# BES modelleri (Koruyucu, Dengeli, Büyüme) iki ayda bir, çift ayların son işlem gününde yeniden kurulur; yeni sepet
+# ertesi iş gününün fiyatı gelince siteye çıkar. Günlük yayın (update.yml) her bittiğinde bu iş yayındaki
+# bes_model.json'a bakar. Son yenileme yeniyse (giriş günü üzerinden 10 günden az geçtiyse) ve bildirimi daha önce
+# gitmediyse yeni sepetleri e-postayla, kısa özetini telefona (TEFAS Quant ana ekran uygulamasına Web Push) gönderir.
+# Her yenileme için bir kez gider (önbellekteki işaret); gönderim başarısız olursa sonraki yayında yeniden denenir.
+#
+# Gerekli secret'lar: MAIL_USER, MAIL_APP_PASSWORD, MAIL_TO (aylık rapor e-postasıyla ortak);
+# SUPABASE_SERVICE_ROLE_KEY ve VAPID_PRIVATE_KEY (telefon bildirimi; Analiz'in bildirim işindeki anahtarların aynısı).
+# VAPID_PRIVATE_KEY yoksa yalnızca e-posta gider. Elle denemek için: Actions > bu iş > Run workflow.
+
+on:
+  workflow_run:
+    workflows: ["Günlük derecelendirme ve yayın"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dene:
+        description: 'Deneme: son yenilemenin bildirimini şimdi gönder ([Deneme] başlıklı; tarih ve işarete bakılmaz)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Aynı anda tek çalışma: sıradaki, önceki bitince başlar ve işareti görür.
+concurrency:
+  group: bes-bildirim
+  cancel-in-progress: false
+
+jobs:
+  bildirim:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Site adresi ve çalışma türü
+        id: mod
+        run: |
+          echo "SITE_URL=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}" >> "$GITHUB_ENV"
+          echo "deneme=${{ github.event_name == 'workflow_dispatch' && inputs.dene }}" >> "$GITHUB_OUTPUT"
+
+      - name: Son BES yenilemesi
+        id: son
+        run: python scripts/bes_notify.py check --site-url "${SITE_URL}"
+
+      - name: Bu yenilemenin bildirimi gönderildi mi?
+        id: isaret
+        if: steps.mod.outputs.deneme != 'true' && steps.son.outputs.due == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: bes-notified.flag
+          key: bes-bildirim-${{ steps.son.outputs.formed }}
+
+      - name: Bildirimleri gönder
+        if: steps.mod.outputs.deneme == 'true' || (steps.son.outputs.due == 'true' && steps.isaret.outputs.cache-hit != 'true')
+        env:
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          DENE: ${{ steps.mod.outputs.deneme == 'true' && '--test' || '' }}
+        run: |
+          pip install -q pywebpush==2.5.0
+          python scripts/bes_notify.py send --site-url "${SITE_URL}" ${DENE}
+
+      - name: Gönderildi işaretini kaydet
+        if: steps.mod.outputs.deneme != 'true' && hashFiles('bes-notified.flag') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: bes-notified.flag
+          key: bes-bildirim-${{ steps.son.outputs.formed }}

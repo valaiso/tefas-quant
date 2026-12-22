@@ -1,5 +1,6 @@
 """TEFAS Quant e-posta şablonu: gönderilen bütün rapor e-postaları (aylık rapor, BES yenileme) aynı düz, resmî yazıdır;
-raporun kendisi ekteki PDF'tir. Yazıda tablo, afiş başlık, künye şeridi yoktur.
+raporun kendisi ekteki PDF'tir. Yapıyı sahibi seçti: grafik, tablo, afiş başlık ve künye şeridi yok; her konu kendi kısa
+paragrafında, paragraflar arasında bol boşluk. Uzayan paragrafı böl, ayrıntıyı yazıya değil rapora koy.
 
     html, text = letter(subject=..., preheader=..., doc_type="Model Portföy Raporu", date="3 Aralık 2026",
                         konu="Kasım 2026 Model Performans Raporu", paras=["Sayın İlgili,", ...], link=...,
@@ -11,7 +12,7 @@ HTML ve düz metin aynı paragraflardan üretilir.
 
 E-posta istemcilerinde güvenli HTML: yalnızca tablo düzeni ve satır içi stil. <style>, CSS değişkeni, flex/grid,
 text-transform, görsel ve web fontu yok; renkler 6 haneli hex, zemin hem bgcolor hem background-color ile; Outlook için
-620 px "hayalet" tablo. Büyük harf etiket Türkçe kuralla düz metin yazılır (tr_upper): Gmail lang="tr"yi attığı için
+640 px "hayalet" tablo. Büyük harf etiket Türkçe kuralla düz metin yazılır (tr_upper): Gmail lang="tr"yi attığı için
 text-transform "PORTFÖYLERI" yazardı. Yazı tipi yığınında Segoe UI önde: PDF'lerdeki Noto Sans'a en yakın sistem yazı
 tipi (Outlook masaüstü ilk yazı tipini bulamazsa bütün metni Times'a düşürür; Segoe UI her Windows'ta var).
 Segoe UI olmayan cihazda Arial / Helvetica görünür.
@@ -25,7 +26,9 @@ from collections.abc import Sequence
 
 NAVY, GOLD, INK, DIM, HAIR, WHITE = "#0b2545", "#b08d57", "#16202e", "#5f6b7a", "#d3d9e1", "#ffffff"
 SANS = "'Segoe UI',Arial,Helvetica,sans-serif"
-WIDTH = 620  # yazının genişliği (px)
+WIDTH = 640  # yazının genişliği (px)
+SIZE, LINE = 17, 29  # yazı boyu ve satır yüksekliği (px)
+GAP = 48  # paragraflar arasındaki boşluk (px): yaklaşık bir buçuk boş satır (sahibinin isteği: ferah yazı)
 # Önizleme metninden sonra gövdenin ilk satırları gelen kutusunda görünmesin diye boş karakter dolgusu
 _PREHEADER_FILL = "&zwnj;&nbsp;" * 90
 
@@ -63,35 +66,40 @@ def _row(inner: str, top: int = 0, align: str = "left") -> str:
     return f'<tr><td align="{align}" style="padding:{top}px 0 0 0;">{inner}</td></tr>\n'
 
 
-def _p(inner: str, size: int = 15, line: int = 24, color: str = INK) -> str:
+def _p(inner: str, size: int = SIZE, line: int = LINE, color: str = INK) -> str:
     return f'<p style="margin:0;{_font(size, line, color)}">{inner}</p>'
+
+
+def _para(t: str) -> str:
+    """Yazının bir paragrafı; "PPF %100" satır sonunda bölünmez."""
+    return _p(esc(t).replace(" %", "&nbsp;%"))
 
 
 def _button(label: str, href: str) -> str:
     return ('<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
-            f'<td bgcolor="{NAVY}" style="background-color:{NAVY};padding:9px 18px;">'
-            f'<a href="{esc(href)}" target="_blank" style="{_font(14, 20, WHITE, "font-weight:bold;text-decoration:none;display:inline-block;")}">'
+            f'<td bgcolor="{NAVY}" style="background-color:{NAVY};padding:10px 20px;">'
+            f'<a href="{esc(href)}" target="_blank" style="{_font(16, 24, WHITE, "font-weight:bold;text-decoration:none;display:inline-block;")}">'
             f"{esc(label)}&nbsp;&rarr;</a></td></tr></table>")
 
 
-def letter(*, subject: str, preheader: str, doc_type: str, date: str, konu: str, paras: Sequence[str], link: str,
-           closing: str, files: Sequence[str], note: str, link_label: str = "Raporu sitede aç",
+def letter(*, subject: str, preheader: str, doc_type: str, date: str, konu: str,
+           paras: Sequence[str], link: str, closing: str, files: Sequence[str], note: str, link_label: str = "Raporu sitede aç",
            sign: str = "TEFAS Quant") -> tuple[str, str]:
     """Resmî yazı: (HTML, düz metin). paras selamla başlar; files ek PDF'lerin adları (boşsa "Ekler" yazılmaz)."""
-    ekler = "".join(f"{i}. {esc(f)}<br>" for i, f in enumerate(files, 1))
+    ekler = "".join(_row(_p(f"{i}. {esc(f)}", 14, 22, DIM), 8) for i, f in enumerate(files, 1))
     rows = "".join([
-        f'<tr><td style="border-bottom:2px solid {GOLD};padding:0 0 12px 0;">'
-        f'<div style="{_font(18, 24, NAVY, "font-weight:bold;")}">TEFAS Quant</div>'
-        f'<div style="{_font(11, 16, DIM, "letter-spacing:1.5px;")}">{esc(tr_upper(doc_type))}</div></td></tr>\n',
-        _row(_p(esc(date), color=DIM), 18, "right"),
-        _row(_p(f'<strong style="font-weight:bold;">Konu:</strong> {esc(konu)}'), 4),
-        *(_row(_p(esc(t)), 18 if i == 0 else 14) for i, t in enumerate(paras)),
-        _row(_button(link_label, link), 16),
-        _row(_p(esc(closing)), 18),
-        _row(_p(f'Saygılarımızla,<br><strong style="font-weight:bold;">{esc(sign)}</strong>'), 14),
-        f'<tr><td height="22" style="height:22px;border-bottom:1px solid {HAIR};font-size:0;line-height:0;">&nbsp;</td></tr>\n',
-        _row(_p(f'<strong style="font-weight:bold;">Ekler:</strong><br>{ekler}', 12, 18, DIM), 12) if files else "",
-        _row(_p(esc(note), 12, 18, DIM), 8 if files else 12),
+        f'<tr><td style="border-bottom:2px solid {GOLD};padding:0 0 14px 0;">'
+        f'<div style="{_font(21, 28, NAVY, "font-weight:bold;")}">TEFAS Quant</div>'
+        f'<div style="{_font(12, 18, DIM, "letter-spacing:1.5px;")}">{esc(tr_upper(doc_type))}</div></td></tr>\n',
+        _row(_p(esc(date), color=DIM), 28, "right"),
+        _row(_p(f'<strong style="font-weight:bold;">Konu:</strong> {esc(konu)}'), 28),
+        *(_row(_para(t), GAP) for t in paras),
+        _row(_button(link_label, link), GAP),
+        _row(_p(esc(closing)), GAP),
+        _row(_p(f'Saygılarımızla,<br><strong style="font-weight:bold;">{esc(sign)}</strong>'), GAP),
+        f'<tr><td height="{GAP}" style="height:{GAP}px;border-bottom:1px solid {HAIR};font-size:0;line-height:0;">&nbsp;</td></tr>\n',
+        _row(_p('<strong style="font-weight:bold;">Ekler:</strong>', 14, 22, DIM), 24) + ekler if files else "",
+        _row(_p(esc(note), 13, 22, DIM), 24),
     ])
     body_html = f"""<!DOCTYPE html>
 <html lang="tr" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:o="urn:schemas-microsoft-com:office:office" style="color-scheme:light;">
@@ -109,7 +117,7 @@ def letter(*, subject: str, preheader: str, doc_type: str, date: str, konu: str,
 <body bgcolor="{WHITE}" style="margin:0;padding:0;width:100%;background-color:{WHITE};-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
 <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:{WHITE};">{esc(preheader)}{_PREHEADER_FILL}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{WHITE}" style="background-color:{WHITE};">
-<tr><td align="left" style="padding:12px 8px 20px 8px;">
+<tr><td align="left" style="padding:20px 16px 28px 16px;">
 <!--[if mso]><table role="presentation" width="{WIDTH}" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" lang="tr" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{WHITE}" style="max-width:{WIDTH}px;background-color:{WHITE};">
 {rows}</table>

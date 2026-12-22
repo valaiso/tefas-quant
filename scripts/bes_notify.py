@@ -217,7 +217,7 @@ def email_parts(n: dict, site_url: str, with_pdf: bool = True) -> tuple[str, str
         f"TEFAS Quant BES model portföyleri ({models}) {when} kapanış fiyatlarıyla {'yeniden ' if prev else ''}kurulmuştur. "
         + ("Yenilemeye ait rapor ekte bilgilerinize sunulmuştur." if with_pdf
            else "Yenileme raporunun PDF dosyası bu kez hazırlanamadığı için yazıya eklenememiştir."),
-        " ".join(_profile_line(p) for p in n["profiles"]),
+        *(_profile_line(p) for p in n["profiles"]),  # her model kendi paragrafında
         *(["PPF, kendi emeklilik şirketinizin para piyasası fonudur."] if ppf else []),
         "Raporda her modelin yeni sepeti"
         + (f", bir önceki yenilemeye ({tarih(prev)}) göre değişiklikler" if prev else "")

@@ -65,20 +65,15 @@ def _letter(rep: dict, site_url: str, with_portfolio: bool = False) -> tuple[str
     paras = [
         "Sayın İlgili,",
         f"TEFAS Quant model portföylerinin {label} dönemine ait aylık performans raporu ekte bilgilerinize sunulmuştur.",
-        "Raporda Güvenli, Dengeli ve Atak fon modelleri ile BES Koruyucu, Dengeli ve Büyüme modellerinin aylık getirileri; para piyasası fonları "
-        "ortalaması (PPF), TÜFE, gram altın, dolar/TL ve S&P 500 (TL) ile karşılaştırmalı olarak yer almaktadır. Özet "
-        "bölümünde son 12 aylık dönemsel getiriler ve aylık getiri ısı haritası, model sayfalarında ise birikimli getiri, "
-        "kıyaslara göre farklar ve son 24 ayın aylık getiri tabloları bulunmaktadır.",
-        *(["Ekte ayrıca kişisel portföyünüzün aynı döneme ait raporu ayrı bir dosya olarak yer almaktadır. Analiz'in aylık "
-            "portföy raporu esas alınarak hazırlanan bu raporda para giriş ve çıkışlarından arındırılmış aylık getiriniz, reel "
-            "getiriniz, değer köprüsü, dağılım, pozisyonlar ve risk göstergeleri TEFAS Quant model portföyleriyle (Güvenli, "
-            "Dengeli, Atak ve üç BES modeli) ve kıyaslarla birlikte sunulmaktadır.",
-           "Bankadaki TL tahvil ve eurobondlar portföy değerine, dağılıma ve getiriye dahil edilmiştir; kupon ve anapara "
-            "ödemeleri ödeme günlerinde yazılmış, eurobondlar ile dolar nakit her günün kuruyla Türk lirasına çevrilmiştir. "
-            "Türk lirası ve dolar nakit raporda ayrı kalemler olarak yer almaktadır. Son sayfada ayrıca Türkiye ve ABD 2 yıllık "
-            "tahvil faizleri, Türkiye eurobond 2 yıllık faizi ve Türkiye 5 yıllık CDS'inin son 24 aylık ay sonu değerleri "
-            "grafik ve tabloyla verilmektedir."] if with_portfolio else []),
-        "Raporun güncel hâline aşağıdaki bağlantıdan da ulaşabilirsiniz.",
+        "Raporda Güvenli, Dengeli ve Atak fon modelleri ile BES Koruyucu, Dengeli ve Büyüme modellerinin aylık getirileri; para "
+        "piyasası fonları (PPF), TÜFE, gram altın, dolar/TL ve S&P 500 ile karşılaştırmalı olarak yer almaktadır.",
+        "Raporda ayrıca son 12 aylık dönemsel getiriler, birikimli getiriler ve son 24 ayın aylık getiri tabloları bulunmaktadır.",
+        *(["Kişisel portföyünüzün aynı döneme ait raporu da ayrı bir dosya olarak ekte yer almaktadır.",
+           "Kişisel portföy raporunda aylık getiriniz, reel getiriniz, dağılım, pozisyonlar ve risk göstergeleri model "
+           "portföyler ve kıyaslarla birlikte sunulmaktadır.",
+           "Bankadaki TL tahvil ve eurobondlar getiriye dahildir; tahvil faizleri ile Türkiye 5 yıllık CDS'inin son 24 aylık "
+           "seyri raporun son sayfasındadır."] if with_portfolio else []),
+        "Model raporunun güncel hâline aşağıdaki bağlantıdan da ulaşabilirsiniz.",
     ]
     note = ("Model getirileri fon fiyatlarından, vergi öncesi ve geriye dönük test olarak hesaplanmıştır; geçmiş getiri "
             "gelecekteki sonuçların göstergesi değildir. Bu e-posta ve eki yatırım tavsiyesi niteliği taşımaz.")

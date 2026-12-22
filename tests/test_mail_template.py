@@ -99,6 +99,17 @@ class FormalLetter(unittest.TestCase):
                 self.assertNotIn(-1, at, (name, parts[at.index(-1)] if -1 in at else ""))
                 self.assertEqual(at, sorted(at), name)
             self.assertNotIn("<h1", html)  # afiş başlık yok
+
+    def test_paragraphs_stay_short_and_airy(self):
+        for name, (html, text) in self.mails.items():
+            body = text[text.index("Sayın İlgili,"):text.index("Raporu sitede aç")]
+            for para in body.strip().split("\n\n"):
+                self.assertLessEqual(len(para), 230, (name, para))  # uzun paragraf telefonda duvar gibi görünür
+            self.assertLessEqual(len(body), 1200, name)
+            self.assertIn(f"font-size:{mt.SIZE}px;line-height:{mt.LINE}px", html)
+            self.assertGreaterEqual(html.count(f"padding:{mt.GAP}px 0 0 0;"), 6, name)
+
+    def test_doc_type_is_uppercase_in_turkish(self):
         self.assertIn(">BES MODEL PORTFÖYLERİ<", self.mails["bes"][0])
         self.assertIn(">MODEL PORTFÖY RAPORU<", self.mails["aylık"][0])
 
@@ -135,7 +146,8 @@ class Emails(unittest.TestCase):
                      "https://example.org/tefas-quant/#/besrapor",
                      "1. TEFAS Quant BES Model Portföyleri Yenileme Raporu – 31 Aralık 2026 (PDF)"):
             self.assertIn(fact, text)
-            self.assertIn(mt.esc(fact), html)
+            self.assertIn(mt.esc(fact), html.replace("&nbsp;%", " %"))
+        self.assertIn("\n\nDengeli modelinin yeni sepeti", text)  # her model kendi paragrafında
 
     def test_bes_letter_without_pdf_says_so(self):
         _, html, text = bes_mail(with_pdf=False)

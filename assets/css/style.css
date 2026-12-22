@@ -1154,3 +1154,309 @@ table.overlap td { text-align: center; }
 /* Tablo içindeki hisse bağlantıları: en az 24px dokunma alanı */
 #holdCard td a, #cmpOverlap td a { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; }
 .warn-text { color: var(--warn); font-weight: 650; }
+
+/* ==========================================================================================================
+   KURUMSAL BÜLTEN · Fon Akış Raporu ve Kişisel Portföy Raporu (A4 sayfaları, ekranda ve baskıda)
+   Kök sınıf .rp-bulten, rapor kabında: <div class="rp-doc rp-bulten"> <article class="rp-page">…</article> </div>
+   Yardımcılar assets/js/views/bulten.js'te. Model Raporu (.rp-formal) bu bloğu kullanmaz, ondan etkilenmez.
+   - Ölçüler A4'e göre: 794 × 1123 CSS px, yan kenar 48 px, içerik 698 px. Ekranda sayfa aynı boyutta durur.
+   - Renkler sabit (--bl-*): site temalarının değişkenleri (--text, --border, --up …) sayfanın içine girmez;
+     sayfa her temada piksel piksel aynı görünür. Eski .rp-* ve genel tablo kuralları burada etkisizleştirilir.
+   - Yalnızca ana başlık serif; tablolar booktabs (üst 1,2 · ara 0,6 · alt 1,2 px), satır 15 px (ince ayraç yükseklik eklemez).
+   ========================================================================================================== */
+.rp-bulten .rp-page {
+  --bl-navy: #0b2545; --bl-gold: #b08d57; --bl-ink: #16202e; --bl-ink2: #3a4555; --bl-dim: #5f6b7a; --bl-mute: #8a95a3;
+  --bl-mid: #8f9bab; --bl-hair: #d3d9e1; --bl-grid: #e6eaef; --bl-up: #1d6b47; --bl-down: #a33a2f; --bl-bar: #2c4a72;
+  --bl-sans: "Liberation Sans", Arial, Helvetica, sans-serif; --bl-serif: "Liberation Serif", "Times New Roman", Times, serif;
+  position: relative; display: flex; flex-direction: column; background: #fff; color: var(--bl-ink); text-align: left;
+  font-family: var(--bl-sans); font-size: 9px; line-height: 1.4; font-weight: 400; letter-spacing: normal;
+  font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+/* Ekranda: beyaz A4 kâğıt, baskıyla aynı genişlik; içerik sığmazsa (dar pencere) sayfa uzar, kesilmez */
+@media screen {
+  .rp-bulten .rp-page { width: 100%; max-width: 794px; aspect-ratio: 210 / 297; overflow: clip; border-radius: 2px; }
+}
+@media print {
+  .rp-bulten .rp-page { overflow: hidden; }
+}
+.rp-bulten .rp-page .up { color: var(--bl-up); }
+.rp-bulten .rp-page .down { color: var(--bl-down); }
+.rp-bulten .rp-page .na, .rp-bulten .rp-page .dim { color: var(--bl-mute); }
+.rp-bulten .rp-page :where(h1, h2, h3, p, figure, ul, dl, dd) { margin: 0; }
+
+/* ---- antet: lacivert şerit, altında 2 px altın çizgi; logo 22 px */
+.rp-bulten .bl-band { flex: none; height: 36px; padding: 0 48px; display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; background: var(--bl-navy); color: #fff; border-bottom: 2px solid var(--bl-gold); }
+.rp-bulten .bl-brand { display: flex; align-items: center; min-width: 0; }
+.rp-bulten .bl-brand img { display: block; width: 22px; height: 22px; border-radius: 3px; margin-right: 9px; box-shadow: none; }
+.rp-bulten .bl-brand b { font-size: 12px; font-weight: 700; letter-spacing: .01em; color: #fff; white-space: nowrap; }
+.rp-bulten .bl-brand i { display: block; flex: none; width: 1px; height: 11px; margin: 0 11px; background: rgba(255, 255, 255, .32); }
+.rp-bulten .bl-series, .rp-bulten .bl-edition { font-size: 7px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase;
+  color: #c3cad5; white-space: nowrap; }
+
+/* ---- başlık bloğu (raporun ilk sayfası): serif başlık + dek, sağda künye */
+.rp-bulten .bl-head { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding: 24px 48px 0; }
+.rp-bulten .bl-title { min-width: 0; }
+.rp-bulten .bl-head h1 { font: 400 29px/1.08 var(--bl-serif); letter-spacing: -.01em; color: var(--bl-navy); }
+.rp-bulten .bl-dek { margin-top: 7px; font-size: 10px; line-height: 1.3; color: var(--bl-dim); }
+.rp-bulten .bl-meta { flex: none; margin: 0 0 1px; display: grid; grid-template-columns: auto auto; gap: 3px 14px; align-items: baseline; }
+.rp-bulten .bl-meta dt { font-size: 7px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--bl-dim); }
+.rp-bulten .bl-meta dd { margin: 0; font-size: 8.5px; color: var(--bl-ink); white-space: nowrap; }
+/* devam sayfası başlığı (KARAR 2): serif 20 px sayfa adı, aynı tabanda sağda dönem; künye yok */
+.rp-bulten .bl-ptitle { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 14px 48px 0; }
+.rp-bulten .bl-ptitle h1 { min-width: 0; font: 400 20px/1.1 var(--bl-serif); letter-spacing: -.005em; color: var(--bl-navy); }
+.rp-bulten .bl-ptitle p { flex: none; font-size: 9px; color: var(--bl-dim); text-align: right; white-space: nowrap; }
+
+/* ---- gösterge şeridi: dört sütun, her birinin üstünde kendi lacivert çizgisi */
+.rp-bulten .bl-kpis { flex: none; margin: 20px 48px 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 20px; }
+.rp-bulten .bl-kpi { min-width: 0; padding-top: 7px; border-top: 1px solid var(--bl-navy); }
+.rp-bulten .bl-kpi .l { font-size: 7px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--bl-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-bulten .bl-kpi .v { margin-top: 5px; font-size: 20px; line-height: 1.1; color: var(--bl-navy); white-space: nowrap; }
+.rp-bulten .bl-kpi .v.up { color: var(--bl-up); }
+.rp-bulten .bl-kpi .v.down { color: var(--bl-down); }
+.rp-bulten .bl-kpi .v .u { font-size: 10px; color: var(--bl-dim); }
+.rp-bulten .bl-kpi .v .sl { color: var(--bl-mute); }
+.rp-bulten .bl-kpi .s { margin-top: 3px; font-size: 8px; color: var(--bl-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-bulten .bl-kpi .s.strong { color: var(--bl-ink); font-weight: 700; }
+
+/* ---- bölümler: 01 (altın) · başlık (cümle düzeni) · yan not; bölümler arası 20 px */
+.rp-bulten .bl-sec { flex: none; margin: 20px 48px 0; min-width: 0; }
+.rp-bulten .bl-cols { flex: none; margin: 20px 48px 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
+.rp-bulten .bl-cols > .bl-sec { margin: 0; }
+.rp-bulten .bl-sec-h { display: flex; align-items: baseline; gap: 9px; margin: 0 0 6px; }
+.rp-bulten .bl-sec-h .n { font-size: 10px; font-weight: 700; letter-spacing: .06em; color: var(--bl-gold); }
+.rp-bulten .bl-sec-h h2 { font-size: 11.5px; line-height: 1.4; font-weight: 700; letter-spacing: 0; color: var(--bl-navy); }
+.rp-bulten .bl-sec-h .a { margin-left: auto; font-size: 7.5px; color: var(--bl-dim); white-space: nowrap; }
+/* kalan yüksekliği alan bölüm (ör. Dönem içi seyir grafiği): altbilgiyle arasında 16 px kalır */
+.rp-bulten .bl-sec.bl-grow { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; margin-bottom: 16px; }
+/* grafiği 290 px isteyen, yer yoksa 170 px'e kadar kısalan bölüm (ör. Birikimli getiri) */
+.rp-bulten .bl-sec.bl-flex { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 192px; }
+.rp-bulten .bl-flex > .bl-lc-fill { flex: 0 1 290px; }
+/* yan yana iki yarım tablo (sol 1…⌈n/2⌉, sağ kalanı) */
+.rp-bulten .bl-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+/* uzun içerik (bulten.js fitPages): yalnızca aralıklar daralır, yazı ve satırlar aynı kalır */
+.rp-bulten .bl-tight .bl-head { padding-top: 18px; }
+.rp-bulten .bl-tight .bl-kpis { margin-top: 15px; }
+.rp-bulten .bl-tight .bl-sec, .rp-bulten .bl-tight .bl-cols { margin-top: 14px; }
+.rp-bulten .bl-tight .bl-cols > .bl-sec { margin-top: 0; }
+.rp-bulten .bl-tight .bl-sec.bl-grow { margin-bottom: 12px; }
+.rp-bulten .bl-tighter .bl-head { padding-top: 14px; }
+.rp-bulten .bl-tighter .bl-kpis { margin-top: 12px; }
+.rp-bulten .bl-tighter .bl-sec, .rp-bulten .bl-tighter .bl-cols { margin-top: 10px; }
+.rp-bulten .bl-tighter .bl-cols > .bl-sec { margin-top: 0; }
+.rp-bulten .bl-tighter .bl-sec-h { margin-bottom: 4px; }
+
+/* ---- tablolar: booktabs. Genel table / th / td / tbody tr kuralları (tema renkleri, yapışkan başlık) burada sıfırlanır */
+.rp-bulten .bl-scroll { min-width: 0; }
+.rp-bulten .bl-t { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 9px; color: var(--bl-ink); }
+.rp-bulten .bl-t th { position: static; background: none; padding: 5px 6px 4px; font-size: 7px; line-height: 1.25; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--bl-dim); text-align: left; vertical-align: bottom; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; border: 0; border-top: 1.2px solid var(--bl-navy); border-bottom: .6px solid var(--bl-navy); }
+.rp-bulten .bl-t td { padding: 2.5px 6px; font-size: 9px; line-height: 10px; text-align: left; vertical-align: baseline; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; border: 0; background: none; font-variant-numeric: tabular-nums; }
+.rp-bulten .bl-t tbody tr, .rp-bulten .bl-t tbody tr:hover { border: 0; background: none; }
+/* satır ayracı 0,5 px, yükseklik eklemez (KARAR 6): ikinci satırdan başlayarak hücrenin üst kenarına çizilen zemin şeridi
+   (kenarlık 1 px'e yuvarlanıp satırı uzatır, gölge PDF'te hücre kenarlarında dikey kılçık bırakır). Toplam ve grup satırları kendi
+   çizgisini taşır. İlk ve son satırda 1,5 px fazladan nefes, son satırın altında alt çizgi. */
+.rp-bulten .bl-t tbody tr + tr td { background: linear-gradient(var(--bl-grid), var(--bl-grid)) left top / 100% .5px no-repeat; }
+.rp-bulten .bl-t tbody tr.total td, .rp-bulten .bl-t tbody tr.grp td, .rp-bulten .bl-t tbody tr.grp + tr td { background: none; }
+.rp-bulten .bl-t tbody tr:first-child td { padding-top: 4px; }
+.rp-bulten .bl-t tbody tr:last-child td { padding-bottom: 4px; border-bottom: 1.2px solid var(--bl-navy); }
+.rp-bulten .bl-t th:first-child, .rp-bulten .bl-t td:first-child { padding-left: 0; }
+.rp-bulten .bl-t th:last-child, .rp-bulten .bl-t td:last-child { padding-right: 0; }
+.rp-bulten .bl-t .r { text-align: right; }
+.rp-bulten .bl-t .c { text-align: center; }
+.rp-bulten .bl-t .rk { color: var(--bl-mute); text-align: right; }
+.rp-bulten .bl-t td.code { font-weight: 700; color: var(--bl-navy); letter-spacing: .03em; }
+.rp-bulten .bl-t td.nm { font-size: 8.5px; color: var(--bl-ink2); }
+.rp-bulten .bl-t td.cat { font-size: 8.5px; color: var(--bl-dim); }
+.rp-bulten .bl-t td.g { font-weight: 700; color: var(--bl-navy); text-align: center; }
+.rp-bulten .bl-t td.g.na { color: var(--bl-mute); font-weight: 400; }
+.rp-bulten .bl-t tr.lead td { font-weight: 700; color: var(--bl-navy); }
+.rp-bulten .bl-t tr.total td { font-weight: 700; color: var(--bl-navy); border-top: .6px solid var(--bl-navy); padding-top: 4px; }
+.rp-bulten .bl-t tr.grp td { padding: 7px 0 2px; font-size: 7px; line-height: 1.25; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--bl-dim); border-top: .6px solid var(--bl-hair); }
+.rp-bulten .bl-t tr.grp td.r { font-size: 9px; letter-spacing: 0; color: var(--bl-navy); text-transform: none; }
+.rp-bulten .bl-t tr.grp + tr td { padding-top: 3px; }
+.rp-bulten .bl-t tbody tr.grp:first-child td { border-top: 0; }
+/* genişlik sınıfları (başlık hücresine verilir; table-layout: fixed ilk satırı okur) */
+.rp-bulten .bl-t .w-rk { width: 18px; }
+.rp-bulten .bl-t .w-code { width: 36px; }
+.rp-bulten .bl-t .w-g { width: 26px; }
+
+/* ---- çubuk bölgesi (KARAR 9): tek renk lacivert, sıfır çizgisinden iki yöne; değer ayrı sütunda */
+.rp-bulten .bl-t td.bz { position: relative; padding: 0; overflow: visible; }
+.rp-bulten .bz i { position: absolute; display: block; }
+.rp-bulten .bz .z { top: 0; bottom: 0; width: 0; border-left: .75px solid var(--bl-navy); }
+.rp-bulten .bz .b { top: 50%; height: 7px; margin-top: -3.5px; background: var(--bl-bar); }
+.rp-bulten .bz.mini .b { height: 5px; margin-top: -2.5px; }
+.rp-bulten .bl-t th.bzh { position: relative; overflow: visible; }
+.rp-bulten .bzh span { position: absolute; bottom: 4px; font-size: 7px; letter-spacing: .12em; white-space: nowrap; }
+.rp-bulten .bzh .lt { transform: translateX(-100%); padding-right: 5px; }
+.rp-bulten .bzh .rt { padding-left: 5px; }
+
+/* ---- metin, not, uyarı, boş durum, liste, dağılım çubuğu */
+.rp-bulten .bl-note { margin-top: 5px; font-size: 8px; line-height: 1.45; color: var(--bl-dim); }
+.rp-bulten .bl-empty { padding: 6px 0; font-size: 8.5px; line-height: 1.45; color: var(--bl-dim);
+  border-top: .6px solid var(--bl-hair); border-bottom: .6px solid var(--bl-hair); }
+.rp-bulten .bl-warn { flex: none; margin: 12px 48px 0; padding-left: 9px; font-size: 8.5px; line-height: 1.45; color: var(--bl-ink);
+  border-left: 2px solid var(--bl-down); }
+.rp-bulten .bl-sec .bl-warn { margin: 6px 0 0; }
+.rp-bulten .bl-list { margin: 0; padding: 0; list-style: none; font-size: 9.5px; line-height: 1.5; color: var(--bl-ink); }
+.rp-bulten .bl-list.small { font-size: 8.5px; line-height: 1.45; }
+.rp-bulten .bl-list li { position: relative; padding-left: 13px; }
+.rp-bulten .bl-list li::before { content: ""; position: absolute; left: 0; top: .74em; width: 6px; border-top: 1px solid var(--bl-navy); }
+.rp-bulten .bl-stack { display: flex; gap: 1px; height: 6px; margin: 2px 0 9px; }
+.rp-bulten .bl-stack span { display: block; height: 100%; min-width: 1px; }
+.rp-bulten .sw { display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: 0; }
+
+/* ---- çizgi grafik (KARAR 10): çizgiler SVG (kalınlık sabit), yazılar HTML; yükseklik değişince yazı bozulmaz */
+.rp-bulten .bl-lc { position: relative; width: 100%; font-size: 8px; line-height: 1; color: var(--bl-dim); }
+.rp-bulten .bl-lc-fill { flex: 1 1 auto; }
+.rp-bulten .bl-lc-plot { position: absolute; left: 26px; right: 98px; top: 6px; bottom: 18px; }
+.rp-bulten .bl-lc svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.rp-bulten .bl-lc .grid { stroke: var(--bl-grid); stroke-width: .75; }
+.rp-bulten .bl-lc .base { stroke: var(--bl-mid); stroke-width: .75; }
+.rp-bulten .bl-lc-y { position: absolute; left: 0; width: 20px; top: 6px; bottom: 18px; }
+.rp-bulten .bl-lc-y span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
+.rp-bulten .bl-lc-x { position: absolute; left: 26px; right: 98px; bottom: 0; height: 18px; }
+.rp-bulten .bl-lc-x span { position: absolute; bottom: 3px; transform: translateX(-50%); white-space: nowrap; }
+.rp-bulten .bl-lc-x span.first { transform: none; }
+.rp-bulten .bl-lc-x span.last { transform: translateX(-100%); }
+.rp-bulten .bl-lc-end { position: absolute; right: 0; width: 98px; top: 6px; bottom: 18px; }
+.rp-bulten .bl-lc-end svg { width: 14px; }
+.rp-bulten .bl-lc-end .ld { stroke-width: .6; }
+.rp-bulten .bl-lc-end span { position: absolute; left: 16px; transform: translateY(-50%); white-space: nowrap; }
+.rp-bulten .bl-lc-end span.lead { font-weight: 700; }
+
+/* ---- altbilgi: sayfa dibinde, ince çizgi; solda kaynak, sağda belge adı ve Sayfa n / N */
+.rp-bulten .bl-foot { flex: none; margin: auto 48px 0; padding: 8px 0 20px; display: flex; justify-content: space-between; gap: 28px;
+  border-top: .75px solid var(--bl-hair); background: none; font-size: 7.5px; line-height: 1.45; color: var(--bl-dim); }
+.rp-bulten .bl-foot .src { max-width: 468px; }
+.rp-bulten .bl-foot .pg { text-align: right; white-space: nowrap; }
+.rp-bulten .bl-foot .pg b { color: var(--bl-navy); font-weight: 700; }
+
+/* ---- Fon Akış Raporu (report.js): sütun ızgarası. Ad sütunu kalan genişliği alır (≈ 370 px: bugünkü en uzun ad 337 px) */
+.rp-bulten .fa-top .fa-cat { width: 102px; }
+.rp-bulten .fa-top .fa-mn { width: 78px; }
+.rp-bulten .fa-top .fa-ratio { width: 56px; }
+.rp-bulten .fa-top .fa-new { width: 74px; }
+.rp-bulten .fa-top .fa-chg { width: 54px; }
+.rp-bulten .fa-top .fa-tot { width: 88px; }
+.rp-bulten .fa-cats .fa-kname { width: 150px; }
+.rp-bulten .fa-cats .fa-kval { width: 80px; }
+.rp-bulten .fa-cats .fa-kgap { width: 24px; }
+/* Fon Akış sayfasında yer var (38 satır × 15 px): bölümler arası 24 px, altbilgiye ≈ 32 px kalır */
+.rp-bulten .fa-page .bl-sec { margin-top: 24px; }
+/* 8'den çok kategori: iki sıralı tablo yan yana (sol 1…⌈n/2⌉, sağ kalanı), ortak çubuk ölçeği */
+.rp-bulten .fa-cat2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+.rp-bulten .fa-cats2 .fa-kname { width: 124px; }
+.rp-bulten .fa-cats2 .fa-kgap { width: 12px; }
+
+/* ---- Kişisel Portföy Raporu (personal.js): sütun ızgarası */
+.rp-bulten .bl-t .kp-val { width: 78px; }
+.rp-bulten .bl-t .kp-sh { width: 44px; }
+.rp-bulten .bl-t .kp-prev { width: 60px; }
+.rp-bulten .kp-mix .kp-val { width: 74px; }
+.rp-bulten .kp-bridge .kp-item { width: 138px; }
+.rp-bulten .kp-bridge .kp-amt { width: 78px; }
+.rp-bulten .kp-ret .kp-m { width: 60px; }
+.rp-bulten .kp-ret .kp-bar { width: 92px; }
+.rp-bulten .kp-ret .kp-r { width: 74px; }
+.rp-bulten .kp-ret .kp-i { width: 86px; }
+.rp-bulten .kp-pos .kp-code { width: 44px; }
+.rp-bulten .kp-pos.kp-isin .kp-code { width: 88px; }
+.rp-bulten .kp-pos .kp-units { width: 86px; }
+.rp-bulten .kp-pos .kp-w { width: 54px; }
+.rp-bulten .kp-pos .kp-mo { width: 66px; }
+.rp-bulten .kp-pos .kp-pl { width: 54px; }
+.rp-bulten .kp-pos .cur { margin-left: 3px; font-size: 7px; font-weight: 700; letter-spacing: .06em; color: var(--bl-dim); }
+.rp-bulten .bl-t.kp-pos tr.grp td.r { padding-right: 6px; }
+.rp-bulten .bl-t.kp-pos tr.grp .n { margin-left: 4px; font-weight: 400; letter-spacing: 0; }
+.rp-bulten .kp-movers .kp-val { width: 68px; }
+.rp-bulten .kp-movers .kp-prev { width: 44px; }
+.rp-bulten .kp-movers td b { color: var(--bl-navy); letter-spacing: .03em; }
+.rp-bulten .kp-since .kp-mon { width: 60px; }
+.rp-bulten .kp-since .kp-since-c { width: 104px; }
+.rp-bulten .kp-since .kp-diff { width: 92px; }
+.rp-bulten .kp-legal { margin-top: 8px; padding-top: 7px; border-top: .6px solid var(--bl-hair); }
+.rp-bulten .kp-mkt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 24px; padding-top: 8px; border-top: 1.2px solid var(--bl-navy); }
+.rp-bulten .kp-mkt h3 { margin: 0 0 4px; font-size: 8.5px; line-height: 1.3; font-weight: 700; color: var(--bl-navy); }
+.rp-bulten .kp-mkt h3 span { font-weight: 400; color: var(--bl-dim); }
+.rp-bulten .kp-mchart { display: block; width: 100%; height: auto; }
+.rp-bulten .kp-mchart text { font: 8px var(--bl-sans); fill: var(--bl-dim); }
+.rp-bulten .kp-mchart text.end { font-weight: 700; fill: var(--bl-navy); }
+.rp-bulten .kp-mchart .grid { stroke: var(--bl-grid); stroke-width: .75; }
+.rp-bulten .kp-mchart polyline { fill: none; stroke: var(--bl-navy); stroke-width: 1.3; stroke-linejoin: round; }
+.rp-bulten .kp-mchart circle { fill: var(--bl-navy); }
+
+/* ---- telefon (≤ 760 px, yalnızca ekran): sayfa uzar, yan boşluk 16 px, göstergeler 2 × 2, bloklar alt alta.
+   Geniş tablolar kendi bloğunda kayar (.bl-scroll); "fit" tablolar kaymaz: .opt sütunlar gizlenir, .wrap hücreler satır kırar */
+@media screen and (max-width: 760px) {
+  .rp-doc.rp-bulten { grid-template-columns: minmax(0, 1fr); }  /* geniş tablo sayfayı genişletmesin, bloğunda kaysın */
+  .rp-bulten .rp-page { min-width: 0; aspect-ratio: auto; height: auto; overflow: visible; font-size: 10px; }
+  .rp-bulten .bl-band { height: 40px; padding: 0 16px; }
+  .rp-bulten .bl-brand i, .rp-bulten .bl-series { display: none; }
+  .rp-bulten .bl-head { display: block; padding: 20px 16px 0; }
+  .rp-bulten .bl-head h1 { font-size: 25px; }
+  .rp-bulten .bl-meta { margin-top: 12px; grid-template-columns: max-content minmax(0, 1fr); }
+  .rp-bulten .bl-meta dd { white-space: normal; }
+  .rp-bulten .bl-ptitle { display: block; padding: 16px 16px 0; }
+  .rp-bulten .bl-ptitle p { margin-top: 4px; text-align: left; white-space: normal; }
+  .rp-bulten .bl-kpis { margin: 18px 16px 0; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; column-gap: 16px; }
+  .rp-bulten .bl-kpi .l { white-space: normal; }
+  .rp-bulten .bl-kpi .v { font-size: 19px; }
+  .rp-bulten .bl-kpi .s { white-space: normal; }
+  .rp-bulten .bl-sec, .rp-bulten .bl-cols { margin: 22px 16px 0; }
+  .rp-bulten .bl-cols { grid-template-columns: minmax(0, 1fr); row-gap: 22px; }
+  .rp-bulten .bl-sec.bl-grow { margin-bottom: 0; }
+  .rp-bulten .bl-lc-fill { flex: none; height: 220px; }
+  .rp-bulten .bl-warn { margin: 12px 16px 0; }
+  .rp-bulten .bl-sec-h { flex-wrap: wrap; row-gap: 2px; }
+  .rp-bulten .bl-sec-h .a { margin-left: 0; flex-basis: 100%; white-space: normal; }
+  .rp-bulten .bl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .rp-bulten .bl-scroll > .bl-t { min-width: 640px; }
+  .rp-bulten .bl-scroll > .bl-t.bl-fit { min-width: 0; }
+  .rp-bulten .bl-t td { font-size: 10px; line-height: 12px; padding-top: 4px; padding-bottom: 4px; }
+  .rp-bulten .bl-t th { font-size: 7.5px; white-space: normal; }
+  .rp-bulten .bl-t td.nm, .rp-bulten .bl-t td.cat { font-size: 9.5px; }
+  .rp-bulten .bl-t .opt { display: none; }
+  .rp-bulten .bl-t td.wrap { white-space: normal; overflow-wrap: anywhere; }
+  .rp-bulten .bl-note { font-size: 9px; }
+  .rp-bulten .bl-list { font-size: 11px; }
+  .rp-bulten .bzh span { display: none; }
+  .rp-bulten .bl-foot { margin: 28px 16px 0; padding-bottom: 28px; flex-direction: column; gap: 6px; font-size: 9px; }
+  .rp-bulten .bl-foot .pg { text-align: left; white-space: normal; }
+  /* Fon Akış ilk 10'ları: kategori gizli; her fon iki satır (üstte sıra, kod, sayılar, not; altta tam genişlikte fon adı,
+     en çok iki satır). Satır ayracı ve alt çizgi satırın kendisine taşınır */
+  .rp-bulten .fa-top, .rp-bulten .fa-top thead, .rp-bulten .fa-top tbody { display: block; }
+  .rp-bulten .fa-top tr { display: grid; grid-template-columns: 20px 40px repeat(var(--fa-n, 2), minmax(0, 1fr)) 26px; align-items: baseline; }
+  .rp-bulten .fa-inv { --fa-n: 3; }
+  .rp-bulten .fa-top th.fa-name { display: none; }
+  .rp-bulten .bl-t.fa-top tr > :is(th, td) { width: auto; }
+  .rp-bulten .fa-top thead tr { align-items: stretch; }
+  .rp-bulten .fa-top th { display: flex; flex-direction: column; justify-content: flex-end; }
+  .rp-bulten .fa-top th, .rp-bulten .fa-top td { padding-left: 4px; padding-right: 4px; }
+  .rp-bulten .fa-top td { padding-top: 6px; padding-bottom: 2px; }
+  .rp-bulten .fa-top td.nm { grid-column: 2 / -1; grid-row: 2; padding: 0 4px 6px; white-space: normal; background: none; }
+  .rp-bulten .fa-top tbody tr:first-child td { padding-top: 7px; }
+  .rp-bulten .fa-top tbody tr:first-child td.nm { padding-top: 0; }
+  .rp-bulten .fa-top tbody tr:last-child td { border-bottom: 0; padding-bottom: 2px; }
+  .rp-bulten .fa-top tbody tr:last-child td.nm { padding-bottom: 7px; }
+  .rp-bulten .fa-top tbody tr + tr { background: linear-gradient(var(--bl-grid), var(--bl-grid)) left top / 100% .5px no-repeat; }
+  .rp-bulten .fa-top tbody tr + tr td { background: none; }
+  .rp-bulten .fa-top tbody { border-bottom: 1.2px solid var(--bl-navy); }
+  .rp-bulten .bl-split, .rp-bulten .kp-mkt { grid-template-columns: minmax(0, 1fr); row-gap: 14px; }
+  .rp-bulten .bl-sec.bl-flex { min-height: 0; }
+  .rp-bulten .kp-yld th:first-child { width: 28%; }
+  .rp-bulten .kp-since th:first-child { width: 104px; }
+  .rp-bulten .bl-scroll > .bl-t.kp-since { min-width: 700px; }
+  .rp-bulten .bl-flex > .bl-lc-fill { flex: none; height: 240px; }
+  /* kategori tabloları alt alta */
+  .rp-bulten .fa-cat2 { grid-template-columns: minmax(0, 1fr); row-gap: 10px; }
+  .rp-bulten .fa-cats .fa-kname, .rp-bulten .fa-cats2 .fa-kname { width: auto; }
+  .rp-bulten .fa-cats .fa-kval, .rp-bulten .fa-cats2 .fa-kval { width: 70px; }
+  .rp-bulten .fa-cats .fa-kgap, .rp-bulten .fa-cats2 .fa-kgap { width: 8px; }
+  .rp-bulten .fa-cats .bzh { width: 34%; }
+}

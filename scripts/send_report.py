@@ -21,6 +21,8 @@ import urllib.request
 from email.message import EmailMessage
 from pathlib import Path
 
+import mail_template as mt
+
 MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
 
 
@@ -41,8 +43,19 @@ def _ok_pdf(path: str | None) -> bool:
     return bool(path) and Path(path).exists() and Path(path).stat().st_size > 10_000
 
 
+def _subject(label: str) -> str:
+    return f"TEFAS Quant | {label} Model Performans Raporu"
+
+
+def _file_names(label: str) -> tuple[str, str]:
+    """Eklerin dosya adları: model raporu, kişisel portföy raporu."""
+    tag = label.replace(" ", "-")
+    return f"TEFAS-Quant-Model-Raporu-{tag}.pdf", f"TEFAS-Quant-Portfoy-Raporu-{tag}.pdf"
+
+
 def _letter(rep: dict, site_url: str, with_portfolio: bool = False) -> tuple[str, str, str]:
-    """Resmi yazı: konu etiketi, HTML gövde ve düz metin gövde (tablo yok; ayrıntılar PDF ekinde)."""
+    """Resmi yazı: konu etiketi, HTML gövde (mail_template, "Aylık rapor" eşlemesi) ve düz metin gövde
+    (tablo yok; ayrıntılar PDF ekinde)."""
     models = rep["models"]
     ref = next((m for m in models if m["kind"] == "fon"), models[0])
     e = _last_full(ref["dates"])
@@ -75,22 +88,23 @@ def _letter(rep: dict, site_url: str, with_portfolio: bool = False) -> tuple[str
     ek = [f"TEFAS Quant Model Performans Raporu – {label} (PDF)"]
     if with_portfolio:
         ek.append(f"TEFAS Quant Kişisel Portföy Raporu – {label} (PDF)")
-    p_html = "".join(f'<p style="margin:0 0 14px;line-height:1.6">{t}</p>' for t in paras)
-    html = f"""<div style="font-family:Arial,Helvetica,sans-serif;color:#0f1b2d;max-width:620px;font-size:14px">
-  <div style="border-bottom:2px solid #b08d57;padding:0 0 12px;margin-bottom:18px">
-    <div style="font-size:18px;font-weight:700;color:#0b2545">TEFAS Quant</div>
-    <div style="font-size:11px;letter-spacing:.14em;color:#64748b">MODEL PORTFÖY RAPORU</div>
-  </div>
-  <p style="margin:0 0 4px;text-align:right;color:#475569">{date_txt}</p>
-  <p style="margin:0 0 18px"><b>Konu:</b> {label} Model Performans Raporu</p>
-  {p_html}
-  <p style="margin:4px 0 22px"><a href="{link}" style="display:inline-block;background:#0b2545;color:#fff;text-decoration:none;
-    font-weight:700;padding:10px 18px;border-radius:2px">Raporu sitede aç →</a></p>
-  <p style="margin:0 0 2px">Saygılarımızla,</p>
-  <p style="margin:0 0 22px"><b>TEFAS Quant</b></p>
-  <p style="margin:0;padding-top:12px;border-top:1px solid #dfe4ea;font-size:11px;color:#5f6b7a;line-height:1.5">
-    <b>Ekler:</b> {"<br>".join(f"{i + 1}. {e}" for i, e in enumerate(ek))}<br>{note}</p>
-</div>"""
+
+    # HTML: konu ve tarih başlığa ve künyeye taşınır; ekler imzadan sonra numarasız listede (dosya adlarıyla)
+    files = [(f"TEFAS Quant Model Performans Raporu – {label}", _file_names(label)[0])]
+    if with_portfolio:
+        files.append((f"TEFAS Quant Kişisel Portföy Raporu – {label}", _file_names(label)[1]))
+    body = [mt.paragraph(paras[0], top=26), *(mt.paragraph(t) for t in paras[1:-1]),
+            mt.button("Raporu sitede aç", link),
+            mt.paragraph(paras[-1], top=24), mt.signoff(top=16), mt.attachments(files)]
+    html = mt.document(
+        subject=_subject(label),
+        preheader=f"{label} Model Performans Raporu{' ve Kişisel Portföy Raporu' if with_portfolio else ''} ektedir.",
+        doc_type="Aylık Rapor",
+        title=f"{label} Model Performans Raporu",
+        dek=("Model raporu ve kişisel portföy raporu ekte sunulmuştur" if with_portfolio
+             else "Model raporu ekte sunulmuştur"),
+        meta=[("Dönem", label), ("Tarih", mt.dmy(today)), ("Ekler", f"{len(files)} PDF")],
+        body=body, disclaimer=note, site_url=site_url)
     text = (f"{date_txt}\n\nKonu: {label} Model Performans Raporu\n\n" + "\n\n".join(paras)
             + f"\n\nRaporu sitede aç: {link}\n\nSaygılarımızla,\nTEFAS Quant\n\nEkler:\n" + "\n".join(f"{i + 1}. {e}" for i, e in enumerate(ek)) + f"\n{note}\n")
     return label, html, text
@@ -123,13 +137,12 @@ def main() -> int:
         return 1
 
     msg = EmailMessage()
-    msg["Subject"] = f"TEFAS Quant | {label} Model Performans Raporu"
+    msg["Subject"] = _subject(label)
     msg["From"] = f"TEFAS Quant <{user}>"
     msg["To"] = ", ".join(to)
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
-    tag = label.replace(" ", "-")
-    for path, name in ((args.pdf, f"TEFAS-Quant-Model-Raporu-{tag}.pdf"), (args.portfolio_pdf, f"TEFAS-Quant-Portfoy-Raporu-{tag}.pdf")):
+    for path, name in zip((args.pdf, args.portfolio_pdf), _file_names(label)):
         if _ok_pdf(path):
             msg.add_attachment(Path(path).read_bytes(), maintype="application", subtype="pdf", filename=name)
         elif path:

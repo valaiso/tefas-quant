@@ -11,7 +11,8 @@ Yayın: https://valaiso.github.io/tefas-quant/ (GitHub Pages). Sunucu yok; büt�
 | `quant/` | Python veri hattı: `fetch`/`tefas` (TEFAS API), `kap` (KAP PDF'leri), `benchmarks` (dolar, altın, S&P 500, TÜFE, PPF), `scoring`, `backtest`, `model` (Güvenli/Dengeli/Atak), `robust`, `bes`, `simulation`, `report`, `tax`, `founders`, `export` |
 | `quant/config.py` | Puan ağırlıkları, pencereler, cezalar, A+ şartları. **Dikkat:** model/BES ayarlarının bir kısmı `model.py`, `bes.py`, `scoring.py` içinde sabit olarak duruyor |
 | `scripts/update.py` | Günlük hattın tamamı: çek → skorla → `dist/` üret (sırası dosyanın içinde) |
-| `scripts/` | `validate_site` (yayın öncesi veri denetimi), `check_fresh` (yeni kapanış var mı), `backup_db` (yedek/geri yükleme), `cpi_ready`, `send_report`, `portfolio_pdf`, `market_yields` |
+| `scripts/` | `validate_site` (yayın öncesi veri denetimi), `check_fresh` (yeni kapanış var mı), `backup_db` (yedek/geri yükleme), `cpi_ready`, `send_report`, `portfolio_pdf` (sayfası taşarsa Actions uyarısı yazar), `market_yields`, `bes_notify` (BES yenileme e-postası + telefon bildirimi), `mail_template` (iki e-postanın ortak şablonu) |
+| `.github/workflows/` | `update.yml` (günlük derleme ve yayın), `backup.yml` (haftalık yedek), `monthly-report.yml` (aylık rapor e-postası), `bes-bildirim.yml` (her yayından sonra: yeni BES yenilemesi varsa bir kez e-posta + Web Push) |
 | `index.html`, `assets/`, `sw.js`, `manifest.webmanifest` | Site kaynakları (vanilla JS, build adımı yok) |
 | `tests/` | `unittest`, ağa ve gerçek veritabanına çıkmaz |
 | `data/`, `dist/` | **gitignore'da.** Veritabanı ve üretilen site |
@@ -65,6 +66,11 @@ SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `be
   - `await` sonrasında `el.isConnected` false ise kullanıcı başka sayfaya geçmiştir: global bir şeye (başlık vb.) dokunmadan dön.
 - Grafikler kendi SVG kodu (`assets/js/chart.js`); harici grafik kütüphanesi yok.
 - Önbellek kırma: `export._version_assets` JS/CSS'i `dist/v/<sha1>/assets/` altına kopyalar ve `index.html`'i yeniden yazar.
+- **Rapor ailesi (lacivert-altın, kurumsal ve sade).** İki ayrı stil vardır, birbirine karıştırma:
+  - Model Raporu: `modelreport.js` + `style.css` içindeki `.rp-formal`. Sahibinin isteğiyle değişmez.
+  - Fon Akış ve Kişisel Portföy raporları: ortak parçalar `views/bulten.js` (antet, KPI, tablo, çubuk, çizgi grafik), stil `.rp-bulten`.
+    Her `.rp-page` tam bir A4'tür ve taşanı **gizler**: içerik değişince altbilgiye kalan boşluğu ölç (`pageGap`), gözle bakma.
+    `fitPages` uzun içerikte grafiği kısaltır, sonra aralıkları daraltır; yazıyı küçültmez. Renkler sabittir, site temasından etkilenmez.
 - Temalar: Grafit (varsayılan), Mavi (açık/koyu), Yeşil, Mor; `assets/css/themes.css` + `assets/js/theme.js`.
 - Kişisel portföy (`personal.js`, `portfolio*.js`) ve bildirimler (`push.js`) kardeş proje **Analiz**'in Supabase
   projesini kullanır. Koddaki Supabase anahtarı herkese açık türdendir; veri koruması Analiz'deki RLS'e bağlıdır.
@@ -74,7 +80,11 @@ SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `be
 - Kaynaklar: TEFAS (belgesiz JSON API), KAP, FVT (resmi değil, Actions'tan çoğu zaman erişilemez; yedek:
   `quant/fund_info.json`), Yahoo chart API, TCMB EVDS (yoksa Analiz sitesindeki TÜFE serisi).
 - Analiz projesi: TÜFE yedeği, Supabase ve iş akışlarını tetikleyen dış zamanlayıcı.
-- Secret adları: `EVDS_API_KEY`, `MAIL_USER`, `MAIL_APP_PASSWORD`, `MAIL_TO`, `SUPABASE_SERVICE_ROLE_KEY`, `PORTFOLIO_USER_ID`.
+- Secret adları: `EVDS_API_KEY`, `MAIL_USER`, `MAIL_APP_PASSWORD`, `MAIL_TO`, `SUPABASE_SERVICE_ROLE_KEY`, `PORTFOLIO_USER_ID`,
+  `VAPID_PRIVATE_KEY` (Web Push; Analiz'deki anahtarın aynısı).
+- Telefon bildirimleri: abonelikler Analiz Supabase'inde `push_subscriptions` (`subscription.app == "tefas-quant"`).
+  Aylık rapor bildirimlerini Analiz deposundaki `tq-report-push.yml` gönderir; BES yenileme bildirimini bu depodaki
+  `bes-bildirim.yml` gönderir. Gösterimi `sw.js` yapar (`{title, body, tag, url}`).
 
 ## Üslup
 

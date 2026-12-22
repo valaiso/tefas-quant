@@ -1,77 +1,66 @@
-// Rapor: haftalık ve aylık akış / yatırımcı raporu (2 sayfa A4, yazdırılabilir / PDF)
-import { esc, num, money, dateTR } from "../util.js";
+// Fon Akış Raporu: haftalık ve aylık akış / yatırımcı raporu (2 sayfa A4, yazdırılabilir / PDF).
+// Görünüm "Kurumsal Bülten" (ortak parçalar bulten.js, stil style.css → .rp-bulten). Hesaplar eskisiyle aynıdır.
+import { num, dateTR } from "../util.js";
 import { qualifiedToggle, includeQualified, bindQualified } from "./common.js";
+import * as B from "./bulten.js";
 
+// İki sayfa iki ayrı rapordur: her biri kendi başlık bloğunu ve 01'den başlayan bölüm numaralarını taşır.
 const PERIODS = [
-  { key: "1w", title: "Haftalık Fon Akış Raporu", badge: "HAFTALIK", label: "hafta" },
-  { key: "1m", title: "Aylık Fon Akış Raporu", badge: "AYLIK", label: "ay" },
+  { key: "1w", title: "Haftalık Fon Akış Raporu", edition: "HAFTALIK RAPOR", word: "haftalık" },
+  { key: "1m", title: "Aylık Fon Akış Raporu", edition: "AYLIK RAPOR", word: "aylık" },
 ];
+const SOURCE = "Kaynak: TEFAS (pay adedi değişimi × fiyat; yatırımcı sayısı). Net akış, dönemdeki günlük pay değişimlerinin "
+  + "o günkü fiyatla toplamıdır. Yatırım tavsiyesi değildir.";
+// Kategori tablosunda çubuk bölgesinin baskıdaki genişliği (px; style.css .fa-k* sütunlarıyla uyumlu): ÇIKIŞ / GİRİŞ yazısına yer var mı
+const ZONE_ONE = 428, ZONE_TWO = 105;
 
-const short = (name, n = 44) => {
-  const s = String(name || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim();
-  return s.length > n ? s.slice(0, n - 1) + "…" : s;
-};
-
-const signed = (v) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${money(Math.abs(v))}`);
-const signedNum = (v) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${num(Math.abs(v), 0)}`);
-const pctS = (v, d = 1) => (v == null || !isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}%${num(Math.abs(v), d)}`);
 // Akış / dönem başı büyüklük (dönem başı ≈ bugünkü büyüklük − net akış)
 const flowShare = (f, key) => {
   const base = (f.aum || 0) - (f.fl[key] || 0);
   return base > 0 ? (f.fl[key] / base) * 100 : null;
 };
 
-const gradeChip = (f) => `<span class="rp-grade g-${f.g === "A+" ? "ap" : f.g.toLowerCase()}" title="${esc(f.sig)}">${esc(f.g)}</span>`;
+// Sıra · kod · ad (sade; resmî ad title'da) · kategori (telefonda gizli)
+const fundCells = (f, i) => [B.td(i + 1, "rk"), B.td(f.c, "code"), B.td(B.fundName(f.n), "nm wrap", f.n), B.td(f.k, "cat opt", f.k)];
+const RK = { t: "#", cls: "r w-rk" }, CODE = { t: "Kod", cls: "w-code" }, NAME = { t: "Fon", cls: "fa-name" };
+const CAT = { t: "Kategori", cls: "opt fa-cat" }, GRADE = { t: "Not", cls: "c w-g" };
 
-function bar(value, max, tone) {
-  const w = max ? Math.min(100, (Math.abs(value) / max) * 100) : 0;
-  return `<span class="rp-bar ${tone}"><i style="width:${w.toFixed(1)}%"></i></span>`;
-}
-
-function flowTable(title, rows, key, tone) {
-  const max = Math.max(...rows.map((f) => Math.abs(f.fl[key] || 0)), 1);
-  return `<section class="rp-block">
-    <h3><span class="rp-dot ${tone}"></span>${title}</h3>
-    <table class="rp-table">
-      <thead><tr><th>#</th><th>Fon</th><th class="r">Net akış</th><th class="r" title="Net akış / dönem başı büyüklük">Büyüklüğe</th><th class="r">Not</th><th class="bar-col"></th></tr></thead>
-      <tbody>${rows.map((f, i) => `<tr>
-        <td class="rk">${i + 1}</td>
-        <td><b class="mono">${esc(f.c)}</b> <span class="nm">${esc(short(f.n, 34))}</span><div class="ct">${esc(f.k)}</div></td>
-        <td class="r num ${tone}">${signed(f.fl[key])}</td>
-        <td class="r num">${pctS(flowShare(f, key))}</td>
-        <td class="r">${gradeChip(f)}</td>
-        <td class="bar-col">${bar(f.fl[key], max, tone)}</td></tr>`).join("")}
-      </tbody></table></section>`;
+// İlk 10 listeleri tek işaretlidir: sayılar mürekkep renginde, işaret yazılı (KARAR 4); birim başlıkta (KARAR 3)
+function flowTable(rows, key, label) {
+  if (!rows.length) return B.empty("Bu dönem için akış verisi yok.");
+  return B.table({
+    phone: "fit", cls: "fa-top fa-flow", label,
+    head: [RK, CODE, NAME, CAT, { t: "Net akış · mn ₺", cls: "r fa-mn" }, { t: "Oran", cls: "r fa-ratio" }, GRADE],
+    rows: rows.map((f, i) => B.tr([...fundCells(f, i), B.td(B.mn(f.fl[key]), "r"), B.td(B.pctS(flowShare(f, key)), "r"), B.grade(f.g, f.sig)])).join(""),
+  });
 }
 
 function investorTable(rows, key) {
-  const max = Math.max(...rows.map((f) => Math.abs(f.ivd[key] || 0)), 1);
-  return `<section class="rp-block">
-    <h3><span class="rp-dot brand"></span>En çok yatırımcı kazanan 10 fon</h3>
-    <table class="rp-table rp-inv">
-      <thead><tr><th>#</th><th>Fon</th><th class="cat-col">Kategori</th><th class="r">Yeni yatırımcı</th><th class="r">Değişim</th><th class="r">Toplam</th><th class="r">Not</th><th class="bar-col"></th></tr></thead>
-      <tbody>${rows.map((f, i) => `<tr>
-        <td class="rk">${i + 1}</td>
-        <td><b class="mono">${esc(f.c)}</b> <span class="nm">${esc(short(f.n, 40))}</span></td>
-        <td class="ct-cell cat-col">${esc(f.k)}</td>
-        <td class="r num up">${signedNum(f.ivd[key])}</td>
-        <td class="r num">${pctS(f.ivp[key])}</td>
-        <td class="r num">${num(f.inv, 0)}</td>
-        <td class="r">${gradeChip(f)}</td>
-        <td class="bar-col">${bar(f.ivd[key], max, "brand")}</td></tr>`).join("")}
-      </tbody></table></section>`;
+  if (!rows.length) return B.empty("Bu dönem için yatırımcı verisi yok.");
+  return B.table({
+    phone: "fit", cls: "fa-top fa-inv", label: "En çok yatırımcı kazanan 10 fon",
+    head: [RK, CODE, NAME, CAT, { t: "Yeni yatırımcı", cls: "r fa-new" }, { t: "Değişim", cls: "r fa-chg" },
+      { t: "Toplam yatırımcı", cls: "r fa-tot" }, GRADE],
+    rows: rows.map((f, i) => B.tr([...fundCells(f, i), B.td(B.intS(f.ivd[key]), "r"), B.td(B.pctS(f.ivp[key]), "r"),
+      B.td(B.count(f.inv), "r"), B.grade(f.g, f.sig)])).join(""),
+  });
 }
 
-function categoryChart(funds, key) {
-  const by = new Map();
-  for (const f of funds) by.set(f.k, (by.get(f.k) || 0) + (f.fl[key] || 0));
-  const rows = [...by.entries()].sort((a, b) => b[1] - a[1]);
-  const max = Math.max(...rows.map(([, v]) => Math.abs(v)), 1);
-  return `<div class="rp-cats">${rows.map(([k, v]) => `
-    <div class="rp-cat"><span class="rp-cat-name">${esc(k)}</span>
-      <span class="rp-cat-track"><span class="rp-cat-mid"></span>
-        <i class="${v >= 0 ? "up" : "down"}" style="width:${((Math.abs(v) / max) * 50).toFixed(1)}%"></i></span>
-      <span class="rp-cat-val num ${v >= 0 ? "up" : "down"}">${signed(v)}</span></div>`).join("")}</div>`;
+// Kategoriler büyükten küçüğe; 8'den çoksa iki sütun (sol 1…⌈n/2⌉, sağ kalanı), çubuklar ortak ölçekte (KARAR 9)
+function categoryTable(cats) {
+  if (!cats.length) return B.empty("Bu dönem için akış verisi yok.");
+  const sc = B.barScale(cats.map(([, v]) => v));
+  const two = cats.length > 8;
+  const one = (rows, start) => B.table({
+    phone: "fit", cls: `fa-cats${two ? " fa-cats2" : ""}`, label: "Kategorilere göre net akış",
+    head: [RK, { t: "Kategori", cls: "fa-kname" }, { t: "Net akış · mn ₺", cls: "r fa-kval" }, { t: "", cls: "fa-kgap" },
+      B.barHead(sc, two ? ZONE_TWO : ZONE_ONE)],
+    rows: rows.map(([k, v], i) => B.tr([B.td(start + i + 1, "rk"), B.td(k, "", k), B.td(B.toned(B.mn(v), B.mnTone(v)), "r"),
+      B.td(""), B.barCell(v, sc)])).join(""),
+  });
+  if (!two) return one(cats, 0);
+  const half = Math.ceil(cats.length / 2);
+  return `<div class="fa-cat2">${one(cats.slice(0, half), 0)}${one(cats.slice(half), half)}</div>`;
 }
 
 function page(p, funds, meta, pageNo) {
@@ -87,41 +76,32 @@ function page(p, funds, meta, pageNo) {
   const invNet = funds.reduce((s, f) => s + (f.ivd[key] || 0), 0);
   const catBy = new Map();
   for (const f of withFlow) catBy.set(f.k, (catBy.get(f.k) || 0) + f.fl[key]);
-  const topCat = [...catBy.entries()].sort((a, b) => b[1] - a[1])[0];
+  const cats = [...catBy.entries()].sort((a, b) => b[1] - a[1]);
+  const topCat = cats[0];
+  const no = B.numbering();
 
-  return `<article class="rp-page">
-    <header class="rp-cover">
-      <div class="rp-brand"><img src="assets/img/logo.webp" alt=""><div><b>TEFAS Quant</b><span>FON DERECELENDİRME</span></div></div>
-      <span class="rp-badge">${p.badge} RAPOR</span>
-      <h1>${p.title}</h1>
-      <p class="rp-period">${dateTR(per.from)} – ${dateTR(per.to)} · ${num(funds.length, 0)} fon · ${includeQualified() ? "nitelikli fonlar dahil" : "yalnızca halka açık fonlar"}</p>
-    </header>
-
-    <div class="rp-kpis">
-      <div class="${net >= 0 ? "up" : "down"}"><span>Toplam net akış</span><b>${signed(net)}</b></div>
-      <div><span>Giriş / çıkış yapan fon</span><b><span class="up">${num(nIn, 0)}</span> / <span class="down">${num(nOut, 0)}</span></b></div>
-      <div class="${invNet >= 0 ? "up" : "down"}"><span>Yatırımcı değişimi</span><b>${signedNum(invNet)}</b></div>
-      <div><span>En çok giriş alan kategori</span><b class="sm">${esc(topCat?.[0] || "—")}</b><em>${signed(topCat?.[1])}</em></div>
-    </div>
-
-    <section class="rp-block">
-      <h3><span class="rp-dot brand"></span>Kategorilere göre net akış</h3>
-      ${categoryChart(withFlow, key)}
-    </section>
-
-    <div class="rp-two">
-      ${flowTable("En çok para girişi alan 10 fon", inflow, key, "up")}
-      ${flowTable("En çok para çıkışı yaşayan 10 fon", outflow, key, "down")}
-    </div>
-
-    ${investorTable(investors, key)}
-
-    <footer class="rp-footer">
-      <span>Kaynak: TEFAS (pay adedi değişimi × fiyat; yatırımcı sayısı). Net akış, dönemdeki günlük pay değişimlerinin o günkü fiyatla toplamıdır.
-        Yatırım tavsiyesi değildir.</span>
-      <span>Oluşturma ${dateTR(meta.lastDataDate)} · Sayfa ${pageNo} / 2</span>
-    </footer>
-  </article>`;
+  return B.page(`
+    ${B.band("FON AKIŞ RAPORU", p.edition)}
+    ${B.head(p.title, B.rangeLong(per.from, per.to), [
+      ["Dönem", `${dateTR(per.from)} – ${dateTR(per.to)}`],
+      ["Kapsam", `${num(funds.length, 0)} fon · ${includeQualified() ? "nitelikli fonlar dahil" : "yalnızca halka açık fonlar"}`],
+      ["Oluşturma", dateTR(meta.lastDataDate)],
+    ])}
+    ${B.kpis([
+      B.kpi({ label: "Toplam net akış", ...B.moneyKpi(net), sub: `${p.word} toplam, ${num(funds.length, 0)} fon` }),
+      B.kpi({ label: "Giriş / çıkış yapan fon", value: B.ratio(num(nIn, 0), num(nOut, 0)), sub: "net giriş / net çıkış yaşayan" }),
+      B.kpi({ label: "Yatırımcı değişimi", value: B.intS(invNet), tone: B.tone(invNet, 0), sub: "tüm fonlarda net değişim" }),
+      // Hiçbir kategoride net giriş yoksa en üstteki kategori "en az çıkış olan"dır (KARAR 11)
+      B.kpi({ label: topCat?.[1] > 0 ? "En çok giriş alan kategori" : "En az çıkış olan kategori", ...B.moneyKpi(topCat?.[1]),
+        sub: topCat?.[0] || "—", strong: true }),
+    ])}
+    ${B.section({ no: no(), title: "Kategorilere göre net akış", body: categoryTable(cats) })}
+    ${B.section({ no: no(), title: "En çok para girişi alan 10 fon", aside: "Oran: net akış ÷ dönem başı fon büyüklüğü",
+      body: flowTable(inflow, key, "En çok para girişi alan 10 fon") })}
+    ${B.section({ no: no(), title: "En çok para çıkışı yaşayan 10 fon", body: flowTable(outflow, key, "En çok para çıkışı yaşayan 10 fon") })}
+    ${B.section({ no: no(), title: "En çok yatırımcı kazanan 10 fon", aside: "Değişim: yatırımcı sayısındaki yüzde değişim",
+      body: investorTable(investors, key) })}
+    ${B.footer({ src: SOURCE, doc: p.title, line: `Oluşturma ${dateTR(meta.lastDataDate)}`, page: pageNo, total: PERIODS.length })}`, "fa-page");
 }
 
 export function render(app, _route, store) {
@@ -133,7 +113,7 @@ export function render(app, _route, store) {
     <div class="rp-actions">${qualifiedToggle()}
       <button class="btn btn-primary" id="rpPrint" type="button">⤓ PDF olarak indir</button></div>
   </div>
-  <div class="rp-doc">${PERIODS.map((p, i) => page(p, funds, store.meta, i + 1)).join("")}</div>`;
+  <div class="rp-doc rp-bulten">${PERIODS.map((p, i) => page(p, funds, store.meta, i + 1)).join("")}</div>`;
 
   bindQualified(app, () => render(app, _route, store));
   app.querySelector("#rpPrint").addEventListener("click", () => {

@@ -25,6 +25,22 @@ import urllib.request
 
 SUPABASE_URL = "https://jqmfvinbzgqyitqquzdc.supabase.co"
 
+# Baskı düzeninde her sayfanın taşması (px): sayfa taşanı kesip gizlediği için PDF'e bakmadan anlaşılmaz.
+# İçeriğin alt kenarı altbilgiyi, altbilgi de sayfayı aşmamalı (bulten.js pageGap ile aynı ölçü).
+FIT_JS = """[...document.querySelectorAll('.rp-page')].map((pg) => {
+  const foot = pg.querySelector(':scope > footer');
+  if (!foot) return 0;
+  const bottom = Math.max(...[...pg.querySelectorAll(':scope > :not(footer), .bl-lc')].map((el) => el.getBoundingClientRect().bottom));
+  const f = foot.getBoundingClientRect();
+  return Math.ceil(Math.max(0, bottom - f.top, f.bottom - pg.getBoundingClientRect().bottom) - 0.5);
+})"""
+
+
+def fit_warnings(overflow: list[int]) -> list[str]:
+    """Taşan her sayfa için GitHub Actions uyarısı; rapor yine gönderilir. Portföy bilgisi içermez."""
+    return [f"::warning title=Portföy raporu::Sayfa {i} içeriği {px} px taşıyor; alt kısmı PDF'te kesilmiş olabilir"
+            for i, px in enumerate(overflow, 1) if px > 0]
+
 
 def read_state() -> dict:
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
@@ -91,6 +107,9 @@ def main() -> int:
         page.wait_for_function("window.__TQ_READY__ === true && document.querySelectorAll('.rp-page').length > 0", timeout=90_000)
         page.wait_for_timeout(1500)
         page.emulate_media(media="print")
+        page.wait_for_timeout(300)  # sayfa baskı düzenine göre yeniden sığdırılır (bulten.js autoFit)
+        for line in fit_warnings(page.evaluate(FIT_JS)):
+            print(line)
         page.pdf(path=args.out, format="A4", print_background=True, prefer_css_page_size=True,
                  margin={"top": "0", "right": "0", "bottom": "0", "left": "0"})
         n = page.evaluate("document.querySelectorAll('.rp-page').length")

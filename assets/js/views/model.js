@@ -1,6 +1,6 @@
-import { esc, num, pct, dateTR, codeChip, gradeBadge } from "../util.js";
+import { esc, num, pct, tone, dateTR, codeChip, gradeBadge } from "../util.js";
 import { lineChart } from "../chart.js";
-import { startIndex, windowed, windowStats, statRow } from "./simulation.js";
+import { startIndex, windowed, windowStats, statRow, dailyDrawdown } from "./simulation.js";
 import { portfolioSeries } from "./personal.js";
 
 const COLORS = {
@@ -97,11 +97,14 @@ function robustBox(p) {
   const r = p.robust, wf = r.walkForward;
   const rows = r.rows.map((x, i) => `<tr class="${i === 0 ? "is-self" : ""}"><td class="left">${esc(x.group)}</td><td class="left">${esc(x.label)}</td>
     ${x.effect === false ? `<td class="dim" colspan="2">bu profili etkilemiyor</td>` : `<td>${pct(x.net, 1)}</td><td class="dim">${pct(x.gross, 1)}</td>`}</tr>`).join("");
+  const mo = r.months;
   return `<div class="notice robust-box">
     <b>Bu sonuç ne kadar sağlam?</b> Model elle seçilmiş sayılarla (korelasyon sınırı, en düşük puan, risk sınırları…) çalışır ve bu sayılar aynı
-    geçmiş veriye bakılarak seçildi. Her ayar bir adım aşağı ve yukarı oynatılarak test tekrarlandı: vergi ve valör sonrası 3 yıllık sonuç
+    geçmiş veriye bakılarak seçildi. Her ayar bir adım aşağı ve yukarı oynatılarak, yıllık yenileme ayı ise 12 ayın hepsiyle test tekrarlandı: vergi ve valör sonrası 3 yıllık sonuç
     <b>${r.n} ayarla ${pct(r.min, 0)} – ${pct(r.max, 0)}</b> arasında (ortanca ${pct(r.median, 0)}; bugünkü ayar ${pct(r.base, 0)})${r.noEffect ? `;
     bu profili etkilemeyen ${r.noEffect} ayar sayılmadı` : ""}.
+    ${mo ? `<br><b>Yenileme ayı tek başına</b> sonucu ${pct(mo.min.net, 0)} (${mo.min.m}) ile ${pct(mo.max.net, 0)} (${mo.max.m}) arasında değiştiriyor;
+      bugünkü ay (${mo.now}) ${mo.n} ay içinde ${mo.rank}. sırada, ortanca ${pct(mo.median, 0)}.` : ""}
     ${wf ? `<br><b>İleriye doğru test</b> (${dateTR(wf.from)} – ${dateTR(wf.to)}, ${wf.months} ay): her ay yalnızca o güne kadarki son 12 ayda en iyi sonucu veren
       ayar seçildi ve bir sonraki ay onunla geçirildi: ${pct(wf.total, 1)}; aynı dönemde bugünkü ayar ${pct(wf.base, 1)}. İkisi yakınsa ayarlar geçmişe
       aşırı uydurulmamış demektir.` : ""}
@@ -114,6 +117,14 @@ function robustBox(p) {
   </div>`;
 }
 
+/** Kartın kıyas satırı: test başında alınıp hiç satılmayan PPF ortalaması ve modelin ona göre farkı (puan). */
+function ppfLine(p) {
+  const a = p.backtest.stats?.modelNet?.total, b = p.backtest.stats?.ppfNet?.total;
+  if (a == null || b == null) return "";
+  const diff = Math.round((a - b) * 10) / 10;
+  return `<span class="pc-sub">aynı dönemde PPF ${pct(b, 1)} · model <b class="${tone(diff)}">${diff ? `${num(Math.abs(diff), 1)} puan ${diff > 0 ? "önde" : "geride"}` : "PPF ile aynı"}</b></span>`;
+}
+
 function overviewCards(m) {
   return ORDER.filter((k) => m.profiles[k]).map((k) => {
     const p = m.profiles[k];
@@ -123,6 +134,7 @@ function overviewCards(m) {
       <span class="pc-label">${esc(p.label)}</span>
       <span class="pc-main">${st ? pct(st.total, 1) : "—"}</span>
       <span class="pc-sub">geçmiş test${gross ? `, vergi ve valör sonrası (öncesi ${pct(gross.total, 0)})` : ""} · en büyük düşüş ${st ? pct(st.mdd, 1) : "—"}</span>
+      ${ppfLine(p)}
       ${p.robust ? `<span class="pc-sub">ayarlara göre aralık ${pct(p.robust.min, 0)} – ${pct(p.robust.max, 0)}</span>` : ""}
       ${p.backtest.context?.usdBased != null ? `<span class="pc-sub">dolar bazında ${pct(p.backtest.context.usdBased, 0)} · enflasyondan arındırılmış ${pct(p.backtest.context.real, 0)}</span>` : ""}
       <span class="pc-sub">${p.basket.length} fon · dönem başından ${pct(p.sinceEntry, 2)}</span>
@@ -293,13 +305,14 @@ export async function render(app, _route, store) {
       ${bt.context?.fundPct != null ? contextBox(p) : ""}
       ${p.robust ? robustBox(p) : ""}
       <div class="table-wrap"><table id="mdlStats"></table></div>
+      <p class="chart-note dim">Maks. düşüş günlük değerlerden ölçülür; "Seçilen kategorilerin ortancası" ve "Hisse fonu ortancası" yalnızca aylık noktalardan (gerçek düşüşleri daha büyük olabilir). Diğer sütunlar aylık noktalardan.</p>
       <div class="notice">Her dönem başında sepet <b>yalnızca o gün bilinen verilerle</b> (o günkü not, bayraklar, fiyatlar) aynı kurallarla yeniden kuruldu,
         ertesi işlem günü (T+1) alındı ve bir ay tutuldu.
         <b>Vergi ve valör sonrası</b> çizgi gerçek bir yatırımcıyı izler: sepetten çıkan ya da payı azalan fonun satışında kazancın stopajı ödenir,
         satılan fonun parası valör süresince boşta bekler (yaklaşık: para piyasası ${R.valor?.["Para Piyasası"] ?? 0}, borçlanma ve katılım 1,
         diğerleri ${R.valor?.["diğer"] ?? 2}, yabancı / döviz fonları ${R.valor?.["yabancı / döviz"] ?? 3} işlem günü), fiyatı ${R.lockDays ?? 5} işlem günü değişmeyen
         (işleme kapalı) fon satılamaz; her noktadaki değer "bugün hepsini satsam eline geçen" tutardır. Kıyası, test başında alınıp hiç satılmayan PPF'nin vergi sonrası değeridir.
-        ${bt.costs ? `Test boyunca ${num(bt.costs.switches, 0)} satış yapıldı, ödenen stopaj başlangıç tutarının %${num(bt.costs.taxPaid, 1)}'i${bt.costs.locked ? `, ${num(bt.costs.locked, 0)} kez fon işleme kapalı olduğu için satılamadı` : ""}.` : ""}
+        ${bt.costs ? `Test boyunca ${num(bt.costs.exits, 0)} kez fon tümüyle satıldı${bt.costs.trims ? `, ${num(bt.costs.trims, 0)} kez payı azaltıldı` : ""} (portföyün %1'inden küçük ağırlık düzeltmeleri sayılmadı); ödenen stopaj başlangıç tutarının %${num(bt.costs.taxPaid, 1)}'i${bt.costs.locked ? `, ${num(bt.costs.locked, 0)} kez fon işleme kapalı olduğu için satılamadı` : ""}.` : ""}
         ${p.taxKeeps?.length ? `Vergi duyarlı geçiş kuralı ${num(p.taxKeeps.length, 0)} kez fonu değiştirmek yerine tuttu (son: ${dateTR(p.taxKeeps[p.taxKeeps.length - 1].date)}, ${esc(p.taxKeeps[p.taxKeeps.length - 1].kept)} tutuldu, ${esc(p.taxKeeps[p.taxKeeps.length - 1].skipped)} alınmadı).` : ""}
         Vergi öncesi çizgi ve kategori kıyasları stopaj öncesidir. Her pay alış tarihindeki stopaj oranıyla vergilenir (30.04.2024'e kadar alınan pay %0);
         bu yüzden test başında alınıp tutulan PPF'nin vergi sonrası değeri, alış tarihi o dönemdeyse vergi öncesiyle aynıdır.
@@ -400,11 +413,21 @@ export async function render(app, _route, store) {
           box("Enflasyondan arındırılmış", rel(tN, tT), "vergi ve valör sonrası getiri, TÜFE'ye göre"),
         ].join("");
         const ppfW = W.ppf || null;
+        // En büyük düşüş günlük seviyeden; günlük serisi olmayan satırda (kategori ve hisse fonu ortancası, TÜFE) aylık noktalardan
+        const dailyOf = (k) => k === "portfolio" ? [pfData.dates, pfData.values] : k === "modelNet" ? [bt.daily?.dates, bt.daily?.net] : k === "model" ? [bt.daily?.dates, bt.daily?.model]
+          : k.startsWith(OTHER_PREFIX) ? [m.profiles[k.slice(OTHER_PREFIX.length)].backtest.daily?.dates, m.profiles[k.slice(OTHER_PREFIX.length)].backtest.daily?.net] : [m.benchDaily?.dates, m.benchDaily?.[k]];
+        const rowStats = (k, beat) => {
+          const st = windowStats(d, W[k], beat), [dd, dv] = dailyOf(k);
+          const from = k === "portfolio" && dd[0] > d[0] ? dd[0] : d[0];
+          if (!st) return null;
+          const mdd = dailyDrawdown(dd, dv, from) ?? st.mdd;
+          return { ...st, mdd: mdd > -0.05 ? 0 : mdd };  // "-0,0%" yazılmasın
+        };
         app.querySelector("#mdlStats").innerHTML = `
           <thead><tr><th class="left">Sepet / varlık</th><th>Toplam</th><th>Yıllık</th><th>Maks. düşüş</th><th>Oynaklık</th>
             <th>En kötü / en iyi ay</th><th>Pozitif ay</th><th>PPF'yi geçen ay</th></tr></thead>
           <tbody>${lineKeys.map((k, i) => statRow(k === "portfolio" ? `Gerçek portföyüm (kayıt ${dateTR(pfData.dates[0])})` : nameOf2(k),
-            windowStats(d, W[k], k === "ppf" || k === "ppfNet" || k === "modelNet" || k === "portfolio" || k.startsWith(OTHER_PREFIX) ? null : ppfW), i === 0 ? "is-self" : "")).join("")}</tbody>`;
+            rowStats(k, k === "ppf" || k === "ppfNet" || k === "modelNet" || k === "portfolio" || k.startsWith(OTHER_PREFIX) ? null : ppfW), i === 0 ? "is-self" : "")).join("")}</tbody>`;
       };
       redraw = draw;
       app.querySelector("#mdlPeriod").addEventListener("click", (e) => {

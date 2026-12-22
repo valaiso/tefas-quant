@@ -4,8 +4,9 @@ Model, elle seçilmiş sayılarla çalışır (korelasyon sınırı, en düşük
 geçmiş veriye bakılarak seçildiği için tek bir geçmiş test sonucu iyimser olabilir (aşırı uyum; Bailey ve
 López de Prado). Burada iki şey ölçülür ve sitede gösterilir:
 
-1. Ayar duyarlılığı: her ayar komşu değerleriyle (bir aşağı, bir yukarı) tek tek denenir. Sonuçların aralığı
-   geçmiş testin ne kadar şansa bağlı olduğunu gösterir; sitede tek sayı yerine bu aralık verilir.
+1. Ayar duyarlılığı: her ayar komşu değerleriyle (bir aşağı, bir yukarı) tek tek denenir; yıllık yenileme ayının komşusu
+   olmadığı için 12 ayın hepsi denenir. Sonuçların aralığı geçmiş testin ne kadar şansa bağlı olduğunu gösterir; sitede
+   tek sayı yerine bu aralık verilir.
 2. İleriye doğru test: her ay yalnızca o güne kadarki son 12 ayda en iyi sonucu veren ayar seçilir ve bir
    sonraki ay o ayarla yatırım yapılmış sayılır. "Ayarı geçmişe bakarak seçmenin" dürüst sonucudur.
 
@@ -22,14 +23,15 @@ from . import model
 
 # Bugünkü ayarların komşuları (tek tek denenir). Profil risk sınırları profilin tanımıdır, getiriye göre seçilmez;
 # yalnızca duyarlılığı gösterilir.
+MONTHS = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
+MONTH_GROUP = "Yıllık yenileme ayı"
 NEIGHBORS = [
     ("Korelasyon sınırı", {"corr_shift": -0.05}, "-0,05"), ("Korelasyon sınırı", {"corr_shift": 0.05}, "+0,05"),
     ("En düşük puan", {"profiles": {"*": {"min_score": 30}}}, "30"), ("En düşük puan", {"profiles": {"*": {"min_score": 50}}}, "50"),
     ("Vergi kuralı: farkın kalıcılığı", {"TAX_PERSIST": 0.3}, "0,3"), ("Vergi kuralı: farkın kalıcılığı", {"TAX_PERSIST": 0.7}, "0,7"),
     ("Vergi kuralı: ufuk", {"TAX_HORIZON": 0.5}, "6 ay"), ("Vergi kuralı: ufuk", {"TAX_HORIZON": 2.0}, "2 yıl"),
     ("Sıçrama sınırı", {"SPIKE_SHARE": 0.35}, "%35"), ("Sıçrama sınırı", {"SPIKE_SHARE": 0.45}, "%45"),
-    ("Yıllık yenileme ayı", {"REBALANCE_MONTH": 3}, "Mart"), ("Yıllık yenileme ayı", {"REBALANCE_MONTH": 6}, "Haziran"),
-    ("Yıllık yenileme ayı", {"REBALANCE_MONTH": 9}, "Eylül"),
+    *((MONTH_GROUP, {"REBALANCE_MONTH": k}, name) for k, name in enumerate(MONTHS, 1) if k != model.REBALANCE_MONTH),
     ("Enflasyon şartı", {"profiles": {"atak": {"beat": "tufe_all"}}}, "3 dönemin 3'ü"),
     ("Risk sınırı", {"profiles": {"guvenli": {"vol": (0.0, 0.05), "mdd": -0.04}, "dengeli": {"vol": (0.04, 0.175), "mdd": -0.175},
                                   "atak": {"vol": (0.08, 0.30), "mdd": -0.30}}}, "dar"),
@@ -102,6 +104,20 @@ def walk_forward(runs: list[dict], key: str, lookback: int = LOOKBACK) -> dict |
             "switches": int(sum(a != b for a, b in zip(picks, picks[1:])))}
 
 
+def month_summary(rows: list[tuple]) -> dict | None:
+    """Yalnızca yenileme ayının etkisi: bugünkü ayın 12 ay içindeki sırası ve en düşük / en yüksek ay.
+
+    rows: attach içindeki (grup, etiket, net, brüt) satırları; ilki bugünkü ayar. Ay profili etkilemiyorsa None."""
+    base = rows[0][2]
+    nets = [(MONTHS[model.REBALANCE_MONTH - 1], base)] + [(lab, n) for g, lab, n, _ in rows if g == MONTH_GROUP and n is not None]
+    if len(nets) < 2 or max(abs(n - base) for _, n in nets) <= 0.005:
+        return None
+    lo, hi = min(nets, key=lambda x: x[1]), max(nets, key=lambda x: x[1])
+    return {"n": len(nets), "now": nets[0][0], "rank": 1 + sum(1 for _, n in nets if n > base + 0.005),
+            "median": round(float(np.median([n for _, n in nets])), 1),
+            "min": {"m": lo[0], "net": round(lo[1], 1)}, "max": {"m": hi[0], "net": round(hi[1], 1)}}
+
+
 def attach(mdl: dict, panel, funds, scored, bench, baskets) -> dict:
     """Bugünkü ayar ve komşularıyla duyarlılık ve ileriye doğru testi hesaplar, model.json profillerine ekler."""
     runs = run_configs(panel, funds, scored, bench, baskets, [("Bugünkü ayar", {}, "bugün"), *NEIGHBORS])
@@ -117,6 +133,7 @@ def attach(mdl: dict, panel, funds, scored, bench, baskets) -> dict:
             "n": len(nets), "min": round(min(nets), 1), "median": round(float(np.median(nets)), 1), "max": round(max(nets), 1),
             "base": base, "noEffect": sum(1 for e in effect if not e),
             "rows": [{"group": g, "label": lab, "net": n, "gross": gr, "effect": e} for (g, lab, n, gr), e in zip(rows, effect)],
+            "months": month_summary(rows),
             "walkForward": walk_forward(runs, key),
         }
     return mdl

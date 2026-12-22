@@ -26,6 +26,18 @@ export function windowed(v, i0) {
   return v.slice(i0).map((x) => (x == null || !base ? null : (x / base) * 100));
 }
 
+/** Günlük seviyeden, `from` gününden sonraki en büyük düşüş (%); seri o günü kapsamıyorsa null. Aylık noktalar ay içi düşüşü göstermez. */
+export function dailyDrawdown(dates, lvl, from) {
+  if (!dates?.length || !lvl || dates[0] > from) return null;
+  let peak = -Infinity, mdd = 0;
+  for (let i = 0; i < dates.length; i++) {
+    if (dates[i] < from || lvl[i] == null) continue;
+    peak = Math.max(peak, lvl[i]);
+    mdd = Math.min(mdd, (lvl[i] / peak - 1) * 100);
+  }
+  return peak > 0 ? mdd : null;
+}
+
 /** Pencere için istatistikler (aylık noktalardan). */
 export function windowStats(dates, lvl, ppf) {
   const pts = lvl.map((v, i) => [dates[i], v]).filter(([, v]) => v != null);

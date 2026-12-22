@@ -21,13 +21,15 @@ from .benchmarks import view_col
 TRADING_DAYS = 252
 
 
-def _stats(level: pd.Series, monthly: pd.Series, ppf_monthly: pd.Series | None) -> dict:
+def _stats(level: pd.Series, monthly: pd.Series, ppf_monthly: pd.Series | None, daily: pd.Series | None = None) -> dict:
+    """daily: aynı dönemin günlük seviyesi; verilirse en büyük düşüş bundan ölçülür (aylık noktalar ay içi düşüşü görmez)."""
     level = level.dropna()
     if len(level) < 2:
         return {}
     years = (level.index[-1] - level.index[0]).days / 365.25
     total = level.iloc[-1] / level.iloc[0] - 1
-    mdd = float((level / level.cummax() - 1).min())
+    path = level if daily is None else daily.dropna()
+    mdd = float((path / path.cummax() - 1).min())
     out = {
         "total": round(total * 100, 2),
         "cagr": round(((1 + total) ** (1 / years) - 1) * 100, 2) if years > 0 else None,

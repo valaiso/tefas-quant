@@ -101,6 +101,7 @@ VALOR_DAYS = {"Para Piyasası": 0, "Borçlanma Araçları": 1, "Katılım": 1}
 VALOR_DEFAULT = 2                                   # hisse, değişken, karma, fon sepeti, kıymetli madenler
 VALOR_FOREIGN, FOREIGN_WORDS = 3, ("YABANCI", "EUROBOND", "DÖVİZ")
 LOCK_DAYS = 5          # fiyatı bu kadar işlem günü değişmeyen fon satılamaz (işleme kapalı / tasfiyede): para kilitli kalır
+TRIM_MIN = 0.01        # fonun payı portföyün en az bu kadarı azalırsa "satış" sayılır; altı ağırlık düzeltmesidir
 PPF_KEY = "__PPF__"    # sepet boş kalan dönemde para PPF ortalamasında bekler
 
 # ---------------------------------------------------------------- kategoriye göre puan
@@ -153,7 +154,11 @@ def _realistic(hist: list[dict], dates: pd.DatetimeIndex, px: pd.DataFrame, ppf:
     "bugün hepsini satsam eline geçen" (birikmiş stopaj düşülmüş) tutardır. Getiri kıyası vergi sonrası PPF iledir.
 
     Stopaj payın alış tarihindeki orana göre (tax.GENERAL_SCHEDULE: 30.04.2024'e kadar alınan pay %0 ...), aynı fonun
-    farklı tarihli payları FIFO ile satılır (tax.Lots)."""
+    farklı tarihli payları FIFO ile satılır (tax.Lots).
+
+    values: kurulum noktalarındaki değer; days: {satır no: o günkü değer} (ay içi düşüş için).
+    exits: tümüyle satılan fon sayısı; trims: payı portföyün en az TRIM_MIN'i kadar azaltılan fon sayısı. Daha küçük
+    satışlar aylık ağırlık düzeltmesidir: stopajı ödenir ama satış sayılmaz."""
     cur_pct = funds["stopaj"] if "stopaj" in funds else pd.Series(dtype=float)
     new_lots = lambda c: tax.Lots(np.nan if c == PPF_KEY else cur_pct.get(c, np.nan))
     cols = {c: k for k, c in enumerate(px.columns)}
@@ -171,7 +176,7 @@ def _realistic(hist: list[dict], dates: pd.DatetimeIndex, px: pd.DataFrame, ppf:
     def liquid(pos, cash, k):
         return cash + sum(L.units * price(c, k) - L.tax_if_sold(price(c, k)) for c, L in pos.items())
 
-    pos, cash, vals, tax_paid, lag_days, locked_n, switches = {}, 100.0, [], 0.0, [], 0, 0
+    pos, cash, vals, days, tax_paid, lag_days, locked_n, exits, trims = {}, 100.0, [], {}, 0.0, [], 0, 0, 0
     for k, h in enumerate(hist):
         ka = h["i"] + 1
         ke = hist[k + 1]["i"] + 1 if k + 1 < len(hist) else len(dates) - 1
@@ -179,6 +184,7 @@ def _realistic(hist: list[dict], dates: pd.DatetimeIndex, px: pd.DataFrame, ppf:
             continue
         if not vals:
             vals.append(100.0)
+            days[ka] = 100.0
         w = {f["code"]: f["w"] for f in h["funds"]} or {PPF_KEY: 1.0}
         cur = {c: L.units * price(c, ka) for c, L in pos.items()}
         V = cash + sum(cur.values())
@@ -199,10 +205,15 @@ def _realistic(hist: list[dict], dates: pd.DatetimeIndex, px: pd.DataFrame, ppf:
                 if pos[c].units <= 1e-12:
                     del pos[c]
                 lag = max(lag, _valor(c, funds))
-                switches += 1
+                if t <= 0:
+                    exits += 1
+                elif val - t >= TRIM_MIN * V:
+                    trims += 1
         kb = min(ka + lag, ke)
         if lag:
             lag_days.append(kb - ka)
+        for d in range(ka + 1, kb):  # satış parası valörde beklerken
+            days[d] = liquid(pos, cash, d)
         need = {c: t - (pos[c].units * price(c, ka) if c in pos else 0.0) for c, t in tgt.items()}
         need = {c: n for c, n in need.items() if n > 1e-9 and np.isfinite(price(c, kb)) and price(c, kb) > 0}
         tot = sum(need.values())
@@ -212,8 +223,10 @@ def _realistic(hist: list[dict], dates: pd.DatetimeIndex, px: pd.DataFrame, ppf:
                 amt = spend * n / tot
                 pos.setdefault(c, new_lots(c)).buy(amt / price(c, kb), amt, dates[kb])
                 cash -= amt
-        vals.append(liquid(pos, cash, ke))
-    return {"values": vals, "taxPaid": tax_paid, "locked": locked_n, "switches": switches,
+        for d in range(max(kb, ka + 1), ke + 1):
+            days[d] = liquid(pos, cash, d)
+        vals.append(days[ke])
+    return {"values": vals, "days": days, "taxPaid": tax_paid, "locked": locked_n, "exits": exits, "trims": trims,
             "avgLag": float(np.mean(lag_days)) if lag_days else 0.0}
 
 # Köklü kurucular: devlet bankaları ve büyük özel bankaların portföy şirketleri
@@ -664,8 +677,8 @@ def pick(m: pd.DataFrame, wk: pd.DataFrame | None, profile: dict, prev: list[str
 #  * Dengeli sabit dilimlerle kurulur (PPF / altın / yabancı hisse) ve yılda bir yeniden dengelenir; arada yalnızca
 #    uygunluğunu kaybeden fon değişir. Testte 12 farklı dengeleme ayının hepsinde aylık seçimden iyi (ortanca %192 / %175).
 #  * Atak her ay seçilir ama seçilmiş riskli fon ortak aday havuzunda kaldıkça satılmaz; yılda bir tam yenilenir.
-#    Sonuç yenileme ayına çok bağlı (12 ay: %97 – %184, ortanca %146; aylık seçim %133); Aralık bu aralığın üst
-#    tarafında, sitede ay ay aralık gösterilir (robust.py).
+#    Sonuç yenileme ayına çok bağlı ve ayların sırası veri uzadıkça değişiyor (18 Ara 2026: %115 – %225, ortanca %161,
+#    Aralık 12 ay içinde 7.); 12 ayın hepsi her çalışmada denenir ve sitede gösterilir (robust.py).
 REBALANCE_MONTH = 12   # Aralık sonu kurulum (Ocak başı alış): Dengeli dilimleri ve Atak'ın tam yenilemesi
 SLEEVE_LABELS = {"ppf": "Para piyasası (Güvenli sepetinin fonları)", "altın": "Altın", "yabancı": "Yabancı hisse"}
 
@@ -1034,7 +1047,7 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
         if c not in scored.index:
             flags[c] = "artık skorlanmıyor"
 
-    profiles_out = {}
+    profiles_out, bench_daily = {}, {}
     for key, prof in PROFILES.items():
         hist = history[key]
         if not hist:
@@ -1110,14 +1123,16 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
             series, stats = {"model": [round(float(x), 3) for x in lvl.values]}, {}
             ppf_l = ppf.reindex(points)
             ppf_p = (ppf_l / ppf_l.iloc[0] * 100).pct_change().dropna()
-            stats["model"] = _stats(lvl, rs, ppf_p)
+            day_idx = pd.DatetimeIndex(daily_d)
+            stats["model"] = _stats(lvl, rs, ppf_p, pd.Series(daily_v, index=day_idx))
             for b in ("ppf", "gold", "tufe", "usd"):
                 if b not in bench or bench[b].isna().all():
                     continue
                 s = bench[view_col(bench, b)].reindex(points).ffill()  # TÜFE: ölçüldüğü aya göre (gösterim)
                 s = s / s.iloc[0] * 100
                 series[b] = [None if pd.isna(x) else round(float(x), 3) for x in s.values]
-                stats[b] = _stats(s, s.pct_change().dropna(), ppf_p if b != "ppf" else None)
+                stats[b] = _stats(s, s.pct_change().dropna(), ppf_p if b != "ppf" else None,
+                                  bench[view_col(bench, b)].reindex(day_idx).ffill())
             # Kıyaslar: seçilen kategorilerin ortancası ve hisse fonu ortancası (stopaj öncesi)
             for name, rr in (("peer", pd.Series(peer_r, index=points[1:])), ("equity", pd.Series(eq_r, index=points[1:]))):
                 if rr.notna().all():
@@ -1126,16 +1141,23 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
                     stats[name] = _stats(lv, rr, ppf_p)
             # Gerçekçi test: stopaj (her satışta), valör, işleme kapalı fon; kıyası vergi sonrası PPF
             net = _realistic(hist, dates, px, ppf, funds)
-            costs = None
+            costs, net_day = None, None
             if len(net["values"]) == len(points):
                 lv_net = pd.Series(net["values"], index=points)
-                ppf_net = 100 * (1 + (ppf_l / ppf_l.iloc[0] - 1) * (1 - tax.general_rate(points[0])))
+                net_day = pd.Series({dates[d]: v for d, v in net["days"].items()}).reindex(day_idx)
+                ppf_keep = lambda s: 100 * (1 + (s / s.iloc[0] - 1) * (1 - tax.general_rate(points[0])))
+                ppf_net = ppf_keep(ppf_l)
                 pn_m = ppf_net.pct_change().dropna()
                 series["modelNet"] = [round(float(x), 3) for x in lv_net.values]
                 series["ppfNet"] = [round(float(x), 3) for x in ppf_net.values]
-                stats["modelNet"] = _stats(lv_net, lv_net.pct_change().dropna(), pn_m)
-                stats["ppfNet"] = _stats(ppf_net, pn_m, None)
-                costs = {"taxPaid": round(net["taxPaid"], 2), "switches": net["switches"], "locked": net["locked"],
+                stats["modelNet"] = _stats(lv_net, lv_net.pct_change().dropna(), pn_m, net_day)
+                ppf_net_day = ppf_keep(ppf.reindex(day_idx))
+                stats["ppfNet"] = _stats(ppf_net, pn_m, None, ppf_net_day)
+                if not bench_daily:  # bütün profillerin testi aynı günleri kapsar; kıyaslar bir kez yazılır
+                    lines = {"ppfNet": ppf_net_day, **{b: bench[b].reindex(day_idx).ffill() for b in ("ppf", "gold", "usd") if b in stats}}
+                    bench_daily = {"dates": [d.strftime("%Y-%m-%d") for d in day_idx],
+                                   **{b: [None if pd.isna(x) else round(float(x), 3) for x in s / s.dropna().iloc[0] * 100] for b, s in lines.items()}}
+                costs = {"taxPaid": round(net["taxPaid"], 2), "exits": net["exits"], "trims": net["trims"], "locked": net["locked"],
                          "avgLag": round(net["avgLag"], 2)}
             # Bağlam: dolar ve enflasyon bazında sonuç; aynı dönemde fonları alıp tutanlar arasındaki yeri
             context = None
@@ -1152,7 +1174,8 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
                                     "fundMax": round(float(dist.max()), 1)})
             backtest = {"available": True, "dates": [d.strftime("%Y-%m-%d") for d in points],
                         "series": series, "stats": stats, "costs": costs, "context": context,
-                        "daily": {"dates": [d.strftime("%Y-%m-%d") for d in daily_d], "model": [round(float(x), 3) for x in daily_v]}}
+                        "daily": {"dates": [d.strftime("%Y-%m-%d") for d in daily_d], "model": [round(float(x), 3) for x in daily_v],
+                                  **({"net": [round(float(x), 3) for x in net_day]} if net_day is not None else {})}}
 
         bm = m.attrs.get("bench", {}) if not m.empty else {}
         if prof.get("sleeves"):
@@ -1196,6 +1219,7 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
         "nextRebalance": nxt,
         "candidates": int(len(last["guvenli"][1])) if "guvenli" in last else 0,
         "profiles": profiles_out,
+        "benchDaily": bench_daily,  # günlük kıyaslar (en büyük düşüş için)
         "rules": {
             "minFunds": MIN_FUNDS, "maxFunds": MAX_FUNDS, "minHistoryDays": MIN_HISTORY,
             "minAum": MIN_AUM, "minInvestors": MIN_INVESTORS, "okGrades": OK_GRADES, "maxCorr": MAX_CORR,

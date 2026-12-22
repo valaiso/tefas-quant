@@ -68,9 +68,9 @@ def _letter(rep: dict, site_url: str, with_portfolio: bool = False) -> tuple[str
         "Raporda Güvenli, Dengeli ve Atak fon modelleri ile BES Koruyucu, Dengeli ve Büyüme modellerinin aylık getirileri; para "
         "piyasası fonları (PPF), TÜFE, gram altın, dolar/TL ve S&P 500 ile karşılaştırmalı olarak yer almaktadır.",
         "Raporda ayrıca son 12 aylık dönemsel getiriler, birikimli getiriler ve son 24 ayın aylık getiri tabloları bulunmaktadır.",
-        *(["Kişisel portföyünüzün aynı döneme ait raporu da ayrı bir dosya olarak ekte yer almaktadır.",
+        *(["Kişisel portföyünüzün aynı döneme ait raporu da ayrı bir dosya olarak ekte yer almaktadır. "
            "Kişisel portföy raporunda aylık getiriniz, reel getiriniz, dağılım, pozisyonlar ve risk göstergeleri model "
-           "portföyler ve kıyaslarla birlikte sunulmaktadır.",
+           "portföyler ve kıyaslarla birlikte sunulmaktadır. "
            "Bankadaki TL tahvil ve eurobondlar getiriye dahildir; tahvil faizleri ile Türkiye 5 yıllık CDS'inin son 24 aylık "
            "seyri raporun son sayfasındadır."] if with_portfolio else []),
         "Model raporunun güncel hâline aşağıdaki bağlantıdan da ulaşabilirsiniz.",

@@ -104,7 +104,7 @@ class FormalLetter(unittest.TestCase):
         for name, (html, text) in self.mails.items():
             body = text[text.index("Sayın İlgili,"):text.index("Raporu sitede aç")]
             for para in body.strip().split("\n\n"):
-                self.assertLessEqual(len(para), 230, (name, para))  # uzun paragraf telefonda duvar gibi görünür
+                self.assertLessEqual(len(para), 400, (name, para))  # uzun paragraf telefonda duvar gibi görünür
             self.assertLessEqual(len(body), 1200, name)
             self.assertIn(f"font-size:{mt.SIZE}px;line-height:{mt.LINE}px", html)
             self.assertGreaterEqual(html.count(f"padding:{mt.GAP}px 0 0 0;"), 6, name)
@@ -127,6 +127,8 @@ class Emails(unittest.TestCase):
         for body in (html, text):
             self.assertIn("1. TEFAS Quant Model Performans Raporu – Kasım 2026 (PDF)", body)
             self.assertIn("2. TEFAS Quant Kişisel Portföy Raporu – Kasım 2026 (PDF)", body)
+            self.assertIn("ekte yer almaktadır. Kişisel portföy raporunda", body)  # kişisel portföy tek paragraf (sahibinin isteği)
+            self.assertIn("birlikte sunulmaktadır. Bankadaki TL tahvil", body)
 
     def test_monthly_letter_without_portfolio(self):
         _, html, text = monthly(with_portfolio=False)
@@ -147,7 +149,9 @@ class Emails(unittest.TestCase):
                      "1. TEFAS Quant BES Model Portföyleri Yenileme Raporu – 31 Aralık 2026 (PDF)"):
             self.assertIn(fact, text)
             self.assertIn(mt.esc(fact), html.replace("&nbsp;%", " %"))
-        self.assertIn("\n\nDengeli modelinin yeni sepeti", text)  # her model kendi paragrafında
+        self.assertIn("PPF %100.\nDengeli modelinin yeni sepeti", text)  # her model kendi satırında, arada boşluk yok (sahibinin isteği)
+        self.assertIn("&nbsp;%100.<br>Dengeli modelinin yeni sepeti", html)
+        self.assertIn("GCN %50.\nPPF, kendi emeklilik şirketinizin", text)
 
     def test_bes_letter_without_pdf_says_so(self):
         _, html, text = bes_mail(with_pdf=False)

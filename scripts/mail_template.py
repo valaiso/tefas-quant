@@ -1,6 +1,6 @@
 """TEFAS Quant e-posta şablonu: gönderilen bütün rapor e-postaları (aylık rapor, BES yenileme) aynı düz, resmî yazıdır;
-raporun kendisi ekteki PDF'tir. Yapıyı sahibi seçti: grafik, tablo, afiş başlık ve künye şeridi yok; her konu kendi kısa
-paragrafında, paragraflar arasında bol boşluk. Uzayan paragrafı böl, ayrıntıyı yazıya değil rapora koy.
+raporun kendisi ekteki PDF'tir. Yapıyı sahibi seçti: grafik, tablo, afiş başlık ve künye şeridi yok; her konu kendi
+paragrafında; konular arasında bol boşluk, aynı konunun cümleleri arasında boşluk yok. Ayrıntıyı yazıya değil rapora koy.
 
     html, text = letter(subject=..., preheader=..., doc_type="Model Portföy Raporu", date="3 Aralık 2026",
                         konu="Kasım 2026 Model Performans Raporu", paras=["Sayın İlgili,", ...], link=...,
@@ -71,8 +71,8 @@ def _p(inner: str, size: int = SIZE, line: int = LINE, color: str = INK) -> str:
 
 
 def _para(t: str) -> str:
-    """Yazının bir paragrafı; "PPF %100" satır sonunda bölünmez."""
-    return _p(esc(t).replace(" %", "&nbsp;%"))
+    """Yazının bir paragrafı: \\n aynı paragrafta yeni satır açar; "PPF %100" satır sonunda bölünmez."""
+    return _p(esc(t).replace(" %", "&nbsp;%").replace("\n", "<br>"))
 
 
 def _button(label: str, href: str) -> str:

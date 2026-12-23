@@ -129,7 +129,9 @@ FOUNDER_WARNING = {"min_funds": 5, "min_share": 0.15, "spreads": 5.0, "excess": 
 
 # Notun kazananı göstermediği kategoriler: A+ / A alan fonlar 12 ay sonra kategori ortancasını yaklaşık yarı yarıya geçti
 # (backtest.grade_check). Sıralama ve fon sayfalarında bu not düşülür; ölçüm her çalışmada yenilenir.
-WEAK_GRADE_CATEGORIES = ("Hisse Senedi", "Karma")
+# Değişken 23 Aralık 2026'da eklendi (A+ / A %52,9; testin iki yarısında da %55'in altında). Aynı gün ölçülüp eklenmeyenler:
+# Fon Sepeti %60,1 (not bilgi taşıyor); Katılım %54,3 (sınırda; 3 ve 6 aylık sürede %58).
+WEAK_GRADE_CATEGORIES = ("Hisse Senedi", "Karma", "Değişken")
 WEAK_GRADE_MAX_HIT = 55.0   # iyi notluların geçme oranı (%) bunun üstüne çıkarsa not artık bilgi taşıyordur, uyarı gösterilmez
 
 # Önerilemeyen fonlar: notu en fazla B / İZLE (AL ve GÜÇLÜ AL verilmez).

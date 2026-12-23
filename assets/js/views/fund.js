@@ -277,9 +277,9 @@ async function holdingsCard(el, f, store) {
           <td class="left"><a href="#/hisse?s=${encodeURIComponent(stockKey(H, k))}">${esc(stockName(H, k))}</a></td>
           <td>${bar(w)}%${num(w, 2)}</td></tr>`).join("")}</tbody></table></div>
       <div><h3 class="mini-h">En çok çakışan halka açık fonlar</h3>
-        ${sim.length ? `<table class="compact"><tbody>${sim.map((x) => `<tr class="row-link" data-href="#/fon/${encodeURIComponent(x.c)}">
+        ${sim.length ? `<div class="table-wrap"><table class="compact"><tbody>${sim.map((x) => `<tr class="row-link" data-href="#/fon/${encodeURIComponent(x.c)}">
           <td class="fund-cell left">${codeChip(x.c)}<span class="name">${esc(store.byCode.get(x.c)?.n || "")}</span></td>
-          <td title="Ortak hisselerde küçük ağırlıkların toplamı">%${num(x.w, 1)}</td><td class="dim">${x.n} ortak</td></tr>`).join("")}</tbody></table>
+          <td title="Ortak hisselerde küçük ağırlıkların toplamı">%${num(x.w, 1)}</td><td class="dim">${x.n} ortak</td></tr>`).join("")}</tbody></table></div>
           <a class="btn btn-sm" href="#/karsilastir?f=${[f.c, ...sim.slice(0, 2).map((x) => x.c)].join(",")}">En çok çakışan 2 fonla karşılaştır →</a>`
           : `<p class="dim">Hisse taşıyan başka fonla çakışma yok.</p>`}
         <p class="dim small-note">Çakışma, iki fonun ortak hisselerindeki küçük ağırlıkların toplamıdır. %50'nin üstü, iki portföyün yarısından

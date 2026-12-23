@@ -30,7 +30,7 @@ export function bindQualified(root, onChange) {
 
 let gradeCheck = null;
 
-/** Notun kazananı göstermediği kategorilerde (Hisse Senedi, Karma) okuyucuya düşülen not; diğerlerinde boş. */
+/** Notun kazananı göstermediği kategorilerde (quant/config.py WEAK_GRADE_CATEGORIES) okuyucuya düşülen not; diğerlerinde boş. */
 export async function gradeCheckNote(cat) {
   if (!gradeCheck) {
     gradeCheck = fetch(`data/grade_check.json?v=${Date.now().toString(36).slice(0, -3)}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));

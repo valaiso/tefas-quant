@@ -65,6 +65,12 @@ class GradeCheck(unittest.TestCase):
         d = pd.DataFrame([{"date": pd.Timestamp("2025-01-31"), "category": "Karma", "grade": g, "1y": r, "1y_cat": c} for g, r, c in rows])
         self.assertEqual(backtest.grade_check(d), {})
 
+    def test_every_listed_category_gets_its_own_note(self):
+        rows = [("A+", 12, 10), ("A", 8, 10), ("C", 9, 10), ("D", 11, 10)]
+        d = pd.DataFrame([{"date": pd.Timestamp("2025-01-31"), "category": cat, "grade": g, "1y": r, "1y_cat": c}
+                          for cat in (*config.WEAK_GRADE_CATEGORIES, "Para Piyasası") for g, r, c in rows])
+        self.assertEqual(set(backtest.grade_check(d)), {"Hisse Senedi", "Karma", "Değişken"})
+
     def test_other_categories_are_left_out(self):
         d = pd.DataFrame([{"date": pd.Timestamp("2025-01-31"), "category": "Para Piyasası", "grade": g, "1y": 1.0, "1y_cat": 0.5} for g in ("A", "C")])
         self.assertEqual(backtest.grade_check(d), {})

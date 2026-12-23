@@ -157,9 +157,11 @@ MIN_SCORE = 40.0                         # sepete girmek için en düşük puan 
 TEST_START = "2021-11-26"                # model paneli ve geçmiş test bu günden başlar (arşivde saklanır)
 # Trend kuralı: fonun varlık sınıfının (profilin uygun fonları, eşit ağırlık) son 12 aylık getirisi BES para
 # piyasası fonlarının ortalamasının gerisindeyse fonun payı para piyasası fonuna geçer. Literatürde en çok sınanan
-# 12 aylık zaman serisi momentumu (Moskowitz, Ooi ve Pedersen 2012; Hurst, Ooi ve Pedersen 2017). Aralık 2025
-# araştırmasında (2022-12 – 2026-12, 3 veri başlangıcı, bütün kurulum takvimleri) üç profilde de getiriyi artırdı,
-# en büyük düşüşü yarıya indirdi; kazancın çoğu 2024 sonrası yüksek faiz döneminden geldi.
+# 12 aylık zaman serisi momentumu (Moskowitz, Ooi ve Pedersen 2012; Hurst, Ooi ve Pedersen 2017). Aralık 2026
+# araştırmasında (2022-12 – 2026-12, 3 veri başlangıcı, bütün kurulum takvimleri) üç profilde de getiriyi artırdı;
+# kazancın çoğu 2024 sonrası yüksek faiz döneminden geldi. Günlük değerle en büyük düşüş (23 Aralık 2026 denetimi):
+# Koruyucu aynı (%3,9), Dengeli %14,1 → %11,8, Büyüme %19,8 → %12,1. Kural aynı döneme bakılarak eklendi; görülmemiş
+# tek veri sonraki aylardır.
 TREND_DAYS = 252
 PPF_CODE = "PPF"                         # sepetteki para piyasası payı: kendi emeklilik şirketinin para piyasası fonu
 MIN_W, MAX_W, STEP = 0.10, 0.40, 0.05   # BES dağılımında fon başına %10'un altı pratik değil
@@ -375,7 +377,7 @@ def _pick(m: pd.DataFrame, wk: pd.DataFrame | None, prev: list[str] | None,
     tilt = prof.get("tilt", TAX_TILT)
     if tilt:
         base.loc[base["bucket"].isin(TAX_ADV_BUCKETS), "score"] += tilt
-    # TÜFE şartı (3 yıllık getiri TÜFE'yi geçmeli) Aralık 2025'te kaldırıldı: hesap 2 yıllık TÜFE'yi 3 yıla
+    # TÜFE şartı (3 yıllık getiri TÜFE'yi geçmeli) Aralık 2026'da kaldırıldı: hesap 2 yıllık TÜFE'yi 3 yıla
     # yayıyordu; doğru hesapla şart testte getiriyi düşürdü, yerine trend kuralı (_trend) para piyasasıyla karşılaştırır.
     pool = base.copy()
     max_funds, min_score = prof.get("max_funds", MAX_FUNDS), prof.get("min_score", MIN_SCORE)
@@ -528,6 +530,23 @@ def _r(x, nd=2, mult=100):
     return None if x is None or pd.isna(x) else round(float(x) * mult, nd)
 
 
+def _yearly(model_day: pd.Series, ppf_day: pd.Series | None) -> dict | None:
+    """Takvim yılı getirileri (model ve PPF ortalaması) ve ilk yıl çıkarılınca kalan dönem. Toplam getiri tek bir iyi yıldan
+    gelebilir; yıl yıl bakmak bunu gösterir. Günlük seviyelerden; ilk ve son yıl eksik olabilir."""
+    if ppf_day is None or len(model_day) < 2:
+        return None
+    lv = pd.DataFrame({"model": model_day, "ppf": ppf_day.reindex(model_day.index).ffill()}).dropna()
+    if len(lv) < 2:
+        return None
+    ends = pd.concat([lv.iloc[:1], lv.groupby(lv.index.year).last()])
+    r = ends.pct_change().iloc[1:]
+    out = {"years": [{"y": int(y), "model": _r(v["model"]), "ppf": _r(v["ppf"])} for y, v in r.iterrows()]}
+    if len(r) > 1:
+        rest = lv.iloc[-1] / ends.iloc[1] - 1
+        out["afterFirst"] = {"from": int(r.index[1]), "model": _r(rest["model"]), "ppf": _r(rest["ppf"])}
+    return out
+
+
 def model_run(res: dict, bench: pd.DataFrame) -> dict:
     panel, funds, scored = res.get("model_panel") or res["panel"], res["funds"], res["scored"]
     price = panel["price"]
@@ -604,6 +623,9 @@ def model_run(res: dict, bench: pd.DataFrame) -> dict:
 
     # Kıyas evreni: her dönem BEFAS'a açık, uzun vadeye uygun tüm fonlar eşit ağırlık
     univ_ws = [(i, pd.Series(1 / len(univ_codes[i]), index=univ_codes[i]) if univ_codes[i] else None) for i in forms]
+    univ_d = held_monthly(univ_ws, list(dates))
+    univ_day = pd.Series(univ_d[1], index=univ_d[0], dtype=float)
+    per_year = 12 / PERIOD_MONTHS  # dönem getirileri 2 aylık: yıllık oynaklık √6 ile bulunur
 
     out = {}
     for comp in keys:
@@ -655,7 +677,11 @@ def model_run(res: dict, bench: pd.DataFrame) -> dict:
             rs = pd.Series(rets, index=points[1:])
             lvl = pd.concat([pd.Series([100.0], index=[points[0]]), (1 + rs).cumprod() * 100])
             series, stats = {"model": [round(float(x), 3) for x in lvl.values]}, {}
-            stats["model"] = _stats(lvl, rs, None)
+            m_pts, m_vals = held_monthly(ws_list)
+            d_pts, d_vals = held_monthly(ws_list, list(dates))
+            # En büyük düşüş günlük değerlerden: 2 ayda bir ölçmek dönem içindeki düşüşü göstermez
+            model_day = pd.Series(d_vals, index=d_pts)
+            stats["model"] = _stats(lvl, rs, None, model_day, per_year)
             # Evren: aynı tarihlerde BEFAS'a açık uygun fonların eşit ağırlıklı sepeti
             u_r, u_p = held(univ_ws)
             if len(u_r) >= 2:
@@ -663,20 +689,21 @@ def model_run(res: dict, bench: pd.DataFrame) -> dict:
                 ul = pd.concat([pd.Series([100.0], index=[u_p[0]]), (1 + us).cumprod() * 100]).reindex(points).ffill()
                 ul = ul / ul.iloc[0] * 100
                 series["universe"] = [None if pd.isna(x) else round(float(x), 3) for x in ul.values]
-                stats["universe"] = _stats(ul, ul.pct_change().dropna(), None)
+                stats["universe"] = _stats(ul, ul.pct_change().dropna(), None, univ_day[univ_day.index >= points[0]], per_year)
+            bench_day = {}
             for b in ("gold", "usd", "tufe", "ppf"):
                 if b not in bench or bench[b].isna().all():
                     continue
-                s = bench[view_col(bench, b)].reindex(points).ffill()  # TÜFE: ölçüldüğü aya göre (gösterim)
+                view = bench[view_col(bench, b)]  # TÜFE: ölçüldüğü aya göre (gösterim)
+                s = view.reindex(points).ffill()
                 if s.isna().all():
                     continue
                 s = s / s.dropna().iloc[0] * 100  # kıyas testin başını kapsamıyorsa ilk bilinen günden
                 series[b] = [None if pd.isna(x) else round(float(x), 3) for x in s.values]
-                stats[b] = _stats(s, s.pct_change().dropna(), None)
-            m_pts, m_vals = held_monthly(ws_list)
-            d_pts, d_vals = held_monthly(ws_list, list(dates))
+                bench_day[b] = view.reindex(model_day.index).ffill()
+                stats[b] = _stats(s, s.pct_change().dropna(), None, bench_day[b], per_year)
             backtest_out = {"available": True, "dates": [d.strftime("%Y-%m-%d") for d in points],
-                            "series": series, "stats": stats,
+                            "series": series, "stats": stats, "yearly": _yearly(model_day, bench_day.get("ppf")),
                             "monthly": {"dates": [d.strftime("%Y-%m-%d") for d in m_pts],
                                         "model": [round(float(x), 3) for x in m_vals]},
                             "daily": {"dates": [d.strftime("%Y-%m-%d") for d in d_pts],

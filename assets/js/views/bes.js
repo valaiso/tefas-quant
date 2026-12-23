@@ -1,6 +1,6 @@
 import { esc, num, pct, pctCell, money, dateTR, gradeBadge, scoreBar, SIGNALS, trUpper, debounce } from "../util.js";
 import { lineChart } from "../chart.js";
-import { startIndex, windowed, windowStats, statRow, dailyStats } from "./simulation.js";
+import { startIndex, windowed, windowStats, statRow, dailyStats, dailyDrawdown } from "./simulation.js";
 import { loadModelReport } from "./modelreport.js";
 import { besHistory, benchData, basketSeries, rebaseFrom, weeklyStats } from "../portfolio.js";
 import * as fund from "./fund.js";
@@ -384,6 +384,15 @@ const wsum = (basket, f) => {
 
 const BES_TONE = { koruyucu: "safe", dengeli: "mid", buyume: "risk" };
 
+/** Yıl yıl model ve PPF; ilk yıl çıkarılınca kalan dönem (toplam üstünlük tek bir yıldan gelebilir). */
+function yearlyNote(y) {
+  if (!y?.years?.length) return "";
+  const r = y.afterFirst, gap = r ? r.model - r.ppf : 0;
+  return `<br><b>Yıl yıl (model / PPF):</b> ${y.years.map((x) => `${x.y} ${pct(x.model, 1)} / ${pct(x.ppf, 1)}`).join(" · ")}.`
+    + (r ? ` ${y.years[0].y} sayılmazsa, ${r.from} başından bu yana model ${pct(r.model, 1)}, PPF ortalaması ${pct(r.ppf, 1)}: ${num(Math.abs(gap), 1)} puan ${gap >= 0 ? "önde" : "geride"}.` : "")
+    + "<br>";
+}
+
 /** Model Portföyler'deki profil kartlarıyla aynı düzen: her BES modeli için tıklanabilir kart. */
 function besCards(P, keys) {
   return keys.map((k) => {
@@ -419,6 +428,7 @@ function basketHtml(p, idp, m, bench) {
   const months = p.history.map((h) => h.date);
   const ust = bt.available ? bt.stats : null;
   const ppfBeat = ust ? ust.model.total - ust.ppf.total : null;
+  const rest = bt.yearly?.afterFirst, restBeat = rest ? rest.model - rest.ppf : null;  // ilk yıl hariç
   const bar = p.basket.map((b, i) => `<span style="width:${b.w}%;background:${SLICE[i % SLICE.length]}" title="${esc(b.c)} %${b.w}">${esc(b.c)} %${b.w}</span>`).join("");
   const tags = (b) => (b.fx ? `<span class="fx-tag">YABANCI</span>` : "") + (b.tk ? `<span class="fx-tag">TEKNOLOJİ</span>` : "")
     + (b.ppf ? `<span class="ax-tag" title="Trend kuralı: varlık sınıfının son 12 aylık getirisi para piyasası ortalamasının gerisinde kaldı">TREND</span>` : "")
@@ -475,9 +485,9 @@ function basketHtml(p, idp, m, bench) {
     <div class="chart" id="${idp}Chart"></div>
     <p class="chart-note dim" id="${idp}Range"></p>
     <div class="table-wrap"><table id="${idp}Stats"></table></div>
-    <div class="notice ${ppfBeat >= 0 ? "good" : ""}">${dateTR(bt.dates[0])}'den bu yana ${esc(p.label)} modeli ${pct(ust.model.total, 1)} getirdi;
+    <div class="notice ${ppfBeat >= 0 && !(restBeat < 0) ? "good" : ""}">${dateTR(bt.dates[0])}'den bu yana ${esc(p.label)} modeli ${pct(ust.model.total, 1)} getirdi;
       PPF ortalaması (yatırım fonu) ${pct(ust.ppf?.total, 1)}, BEFAS'a açık tüm uygun fonların eşit sepeti ${pct(ust.universe?.total, 1)}, gram altın ${pct(ust.gold?.total, 1)},
-      TÜFE ${pct(ust.tufe?.total, 1)}. PPF'ye göre ${ppfBeat >= 0 ? "önde" : "geride"}: ${num(Math.abs(ppfBeat), 1)} puan.
+      TÜFE ${pct(ust.tufe?.total, 1)}. PPF'ye göre ${ppfBeat >= 0 ? "önde" : "geride"}: ${num(Math.abs(ppfBeat), 1)} puan.${yearlyNote(bt.yearly)}
       Her dönem başında sepet yalnızca o gün bilinen verilerle kuruldu ve ertesi işlem günü alındı. PPF burada vergisiz gösteriliyor; normal hesapta para piyasası
       fonu kazancından bugün %17,5 stopaj kesilir, BES'te birikim boyunca kesilmez ve devlet katkısı eklenir. 2024–2026'daki çok yüksek faiz döneminde
       (PPF yılda %50–60) uzun vadeli fonların çoğu PPF'nin gerisinde kaldı ve trend kuralı payların çoğunu para piyasasına taşıdı; 2022–2023'te ise hisse
@@ -531,10 +541,17 @@ function bindBasket(body, p, idp, label, all = []) {
       const d = bt.dates.slice(i0);
       lineChart(body.querySelector(`#${idp}Chart`), keys.map((k) => ({ name: name(k), d, v: windowed(series[k], i0),
         color: color(k), dashed: k === "ppf" || k === "universe" })), { base: 100, height: 320, format: (v) => num(v, 0) });
-      body.querySelector(`#${idp}Range`).textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · dönem başı = 100 · 2 ayda bir yeniden kurulum (o gün bilinen veriyle, T+1 alış)`;
+      body.querySelector(`#${idp}Range`).textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · dönem başı = 100 · 2 ayda bir yeniden kurulum (o gün bilinen veriyle, T+1 alış) · maks. düşüş günlük değerlerden`;
+      // Çizgi 2 aylık noktalardan; en büyük düşüş günlük değerlerden (noktalar dönem içindeki düşüşü göstermez)
+      const dayOf = (k) => (k === "model" ? bt : other[k]?.backtest)?.daily;
+      const statsOf = (k) => {
+        const st = windowStats(d, windowed(series[k], i0), null, 6), day = dayOf(k);
+        const mdd = dailyDrawdown(day?.dates, day?.model, d[0]) ?? (i0 === 0 ? bt.stats[k]?.mdd : null);
+        return st && { ...st, mdd: mdd ?? st.mdd };
+      };
       body.querySelector(`#${idp}Stats`).innerHTML = `<thead><tr><th class="left">Sepet / varlık</th><th>Toplam</th><th>Yıllık</th><th>Maks. düşüş</th><th>Oynaklık</th>
         <th>En kötü / en iyi dönem</th><th>Pozitif dönem</th></tr></thead>
-        <tbody>${keys.map((k, i) => statRow(name(k), windowStats(d, windowed(series[k], i0), null), i === 0 ? "is-self" : "", false)).join("")}</tbody>`;
+        <tbody>${keys.map((k, i) => statRow(name(k), statsOf(k), i === 0 ? "is-self" : "", false)).join("")}</tbody>`;
     };
     body.querySelector(`#${idp}Period`).addEventListener("click", (e) => {
       const b = e.target.closest("button");
@@ -588,7 +605,8 @@ async function renderModel(body) {
       <li><b>Trend kuralı:</b> seçilen fonun varlık sınıfının (profile uygun fonların eşit ağırlıklı ortalaması) son ${num((R.trendDays || 252) / 21, 0)} aylık getirisi
         BES para piyasası fonlarının ortalamasının gerisindeyse fonun payı kendi emeklilik şirketinin para piyasası fonuna geçer (<b>PPF</b>, <b>TREND</b> etiketi).
         Seçim değişmez; sınıf para piyasasını yeniden geçince pay bir sonraki kurulumda fona döner. 12 aylık trend, literatürde en çok sınanan zaman serisi
-        momentumudur; 2022–2026 testinde üç profilde de getiriyi artırdı ve en büyük düşüşü yarıya indirdi, kazancın çoğu yüksek faiz döneminden geldi.</li>
+        momentumudur; 2022–2026 testinde üç profilde de getiriyi artırdı, kazancın çoğu yüksek faiz döneminden geldi. En büyük düşüşü Dengeli ve
+        Büyüme'de azalttı, Koruyucu'da değiştirmedi. Kural Aralık 2026'da aynı döneme bakılarak eklendi; asıl sınavı sonraki aylardır.</li>
       <li><b>Sıçrama filtresi:</b> tek aya dayalı getiri, aşırı son 3 ay, tek günde aşırı hareket ya da 1 yılda %${num(R.max1y * 100, 0)}'ün üstü yükseliş alınmaz.</li>
       <li><b>Puan (sıralama için):</b> getiri ${R.weights.ret} (1Y %${R.retWindows["1y"] * 100}, 3Y %${R.retWindows["3y"] * 100}, 5Y %${R.retWindows["5y"] * 100}),
         reel istikrar ${R.weights.real} (12 aylık dönemlerde TÜFE'yi geçme oranı), Sharpe ${R.weights.sharpe}, 2 yıllık azami düşüş ${R.weights.mdd},

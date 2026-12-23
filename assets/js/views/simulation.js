@@ -38,8 +38,8 @@ export function dailyDrawdown(dates, lvl, from) {
   return peak > 0 ? mdd : null;
 }
 
-/** Pencere için istatistikler (aylık noktalardan). */
-export function windowStats(dates, lvl, ppf) {
+/** Pencere için istatistikler (aylık noktalardan). perYear: noktalar arası dönemin yılda kaç tane olduğu (2 aylıkta 6). */
+export function windowStats(dates, lvl, ppf, perYear = 12) {
   const pts = lvl.map((v, i) => [dates[i], v]).filter(([, v]) => v != null);
   if (pts.length < 2) return null;
   const first = pts[0][1], last = pts[pts.length - 1][1];
@@ -49,7 +49,7 @@ export function windowStats(dates, lvl, ppf) {
   for (const [, v] of pts) { peak = Math.max(peak, v); mdd = Math.min(mdd, (v / peak - 1) * 100); }
   const rets = pts.slice(1).map(([, v], i) => v / pts[i][1] - 1);
   const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
-  const vol = rets.length > 2 ? Math.sqrt(rets.reduce((a, r) => a + (r - mean) ** 2, 0) / (rets.length - 1)) * Math.sqrt(12) * 100 : null;
+  const vol = rets.length > 2 ? Math.sqrt(rets.reduce((a, r) => a + (r - mean) ** 2, 0) / (rets.length - 1)) * Math.sqrt(perYear) * 100 : null;
   let beat = null;
   if (ppf) {
     const pr = ppf.slice(1).map((v, i) => (v != null && ppf[i] != null ? v / ppf[i] - 1 : null));

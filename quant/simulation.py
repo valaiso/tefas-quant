@@ -21,8 +21,10 @@ from .benchmarks import view_col
 TRADING_DAYS = 252
 
 
-def _stats(level: pd.Series, monthly: pd.Series, ppf_monthly: pd.Series | None, daily: pd.Series | None = None) -> dict:
-    """daily: aynı dönemin günlük seviyesi; verilirse en büyük düşüş bundan ölçülür (aylık noktalar ay içi düşüşü görmez)."""
+def _stats(level: pd.Series, monthly: pd.Series, ppf_monthly: pd.Series | None, daily: pd.Series | None = None,
+           per_year: float = 12) -> dict:
+    """daily: aynı dönemin günlük seviyesi; verilirse en büyük düşüş bundan ölçülür (aylık noktalar ay içi düşüşü görmez).
+    per_year: `monthly` içindeki getirilerin yılda kaç tane olduğu (oynaklığı yıllığa çevirmek için; 2 aylık dönemde 6)."""
     level = level.dropna()
     if len(level) < 2:
         return {}
@@ -34,7 +36,7 @@ def _stats(level: pd.Series, monthly: pd.Series, ppf_monthly: pd.Series | None, 
         "total": round(total * 100, 2),
         "cagr": round(((1 + total) ** (1 / years) - 1) * 100, 2) if years > 0 else None,
         "mdd": round(mdd * 100, 2),
-        "vol": round(float(monthly.std() * np.sqrt(12) * 100), 2) if len(monthly) > 2 else None,
+        "vol": round(float(monthly.std() * np.sqrt(per_year) * 100), 2) if len(monthly) > 2 else None,
         "best": round(float(monthly.max() * 100), 2),
         "worst": round(float(monthly.min() * 100), 2),
         "positive": round(float((monthly > 0).mean() * 100), 1),

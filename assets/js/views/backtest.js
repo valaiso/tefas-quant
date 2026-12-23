@@ -97,8 +97,8 @@ export async function render(app, _route, store) {
 
   <div class="notice">
     <b>Sınırlar:</b> Yönetim ücreti ve kategori bugünkü değerlerdir. Fiyatı yayımlanmayı bırakan bir fon son yayımlanan
-    fiyatla değerlenir (gerçekte çıkış mümkün olmayabilir, kayıp eksik ölçülebilir). Veri penceresi ${store.meta.config.historyYears} yıl
-    olduğu için uzun vadelerde gözlem sayısı az (3 yıl: ${num(bt.overall["3y"]?.n || 0, 0)} gözlem, ${bt.overall["3y"]?.dates || 0} ay);
+    fiyatla değerlenir (gerçekte çıkış mümkün olmayabilir, kayıp eksik ölçülebilir). Test 26.11.2021'den başlayan sabit veriyle
+    kurulur; başlangıcı kaymaz, her ay uzar. Uzun vadelerde gözlem sayısı şimdilik az (3 yıl: ${num(bt.overall["3y"]?.n || 0, 0)} gözlem, ${bt.overall["3y"]?.dates || 0} ay);
     bu vadelerde kategoriyi geçme oranı %50'ye yakınsa fark istatistiksel olarak anlamlı sayılmamalı. Geçmiş sonuçlar geleceği garanti etmez.
   </div>`;
 

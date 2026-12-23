@@ -1,7 +1,7 @@
 """SQLite veri deposu (data/tefas.sqlite).
 
 Depo git'e girmez; GitHub Actions'ta çalıştırmalar arasında cache ile taşınır.
-Eski fiyatlar silinmez: skor son HISTORY_YEARS yılı, model testleri model.TEST_START'tan sonrasını okur.
+Eski fiyatlar silinmez: skor son HISTORY_YEARS yılı, geçmiş testler model.TEST_START'tan sonrasını okur.
 """
 from __future__ import annotations
 

@@ -60,7 +60,7 @@ MIN_HISTORY = 756          # 3 yıl işlem günü (1Y/2Y/3Y getirisi ölçülebi
 # Geçmiş test 2 yıllık veriyle başlar: verinin ilk yıllarında 3 yıllık pencere henüz yoktur, o dönemlerde
 # getiri kuralları ve puan mevcut pencerelerle (1Y, 2Y) verilir. Bugünkü sepet her zaman 3 yıllık kuralla kurulur.
 EARLY_HISTORY = 504
-# Geçmiş test bu günden başlayan veriyle kurulur (arşivde saklanır). Son 5 yıllık pencere kullanılırken testin başı her ay
+# Bütün geçmiş testler (A+ testi, simülasyon, modeller, BES) bu günden başlayan veriyle kurulur (arşivde saklanır). Son 5 yıllık pencere kullanılırken testin başı her ay
 # bir ay ileri kayıyor, ilk ay hesaptan çıkıyor ve sepetler birbirine bağlı olduğu için geçmiş sepetler de değişiyordu
 # (23 Aralık 2026: Atak'ın 36 ortak sepetinden 12'si). Bugünkü puanlar bundan etkilenmez: en uzun ölçü 3 yıldır.
 TEST_START = "2021-11-26"

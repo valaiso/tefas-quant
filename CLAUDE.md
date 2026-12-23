@@ -65,8 +65,8 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 2. `kap.update` / `kap.update_ter`: KAP Portföy Dağılım Raporları (hata siteyi durdurmaz).
 3. `scoring.run` → `export.build` (`funds.json`, `history/`, `categories.json`, `meta.json`, site dosyaları).
 4. `backtest.run` → `backtest.json`, `changes.json`; `benchmarks.collect` → `benchmarks.json`; `simulation.json`.
-5. `model.run` + `robust.attach` → `model.json`; `bes.run` + `bes.model_run` → `bes.json`, `bes_model.json`. Fon ve BES modellerinin geçmiş testi
-   sabit günden (`model.TEST_START`) başlayan kendi paneli ve kıyaslarıyla çalışır; sıralama, A+ testi ve simülasyon son 5 yıllık pencereyi kullanır.
+5. `model.run` + `robust.attach` → `model.json`; `bes.run` + `bes.model_run` → `bes.json`, `bes_model.json`. Bütün geçmiş testler
+   (A+ testi, simülasyon, fon ve BES modelleri) sabit günden (`model.TEST_START`) başlayan paneli (`model.test_panel`) ve kıyasları kullanır; yalnızca sıralama ve skorlar son 5 yıllık penceredir.
 6. `report.build` → `model_report.json`.
 
 SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `bes_funds`, `meta`, …); KAP tabloları

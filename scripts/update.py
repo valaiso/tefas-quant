@@ -57,7 +57,10 @@ def main() -> int:
     export.write_json(Path(args.out) / "data" / "holdings.json",
                       export.holdings_json(kap.load_holdings(conn), set(result["scored"].index)))
     funds = scoring.load_funds(conn)
-    bt = backtest.run(result["panel"], funds)
+    # Bütün geçmiş testler (A+ testi, simülasyon, fon ve BES modelleri) aynı sabit günden başlar (model.TEST_START): kendi
+    # fiyat paneli ve o günü kapsayan kıyasları vardır. Yalnızca sıralama ve skorlar son 5 yıllık pencereyi kullanır.
+    test_panel = model.test_panel(conn, funds)
+    bt = backtest.run(test_panel, funds)
     baskets = bt.pop("_baskets")
     export.write_backtest(bt, Path(args.out))
     export.write_json(Path(args.out) / "data" / "changes.json", scoring.grade_changes(conn))
@@ -70,21 +73,17 @@ def main() -> int:
     ca = benchmarks.cpi_annual(bench)
     export.add_meta(Path(args.out), {"ctx": {"ppf1y": meta["riskFree"],
                                              **({"tufe1y": ca["pct"], "tufeMonth": ca["month"]} if ca else {})}})
-    sim = simulation.run(result["panel"]["price"], baskets, bench, funds["category"])
+    print(f"[kıyas] geçmiş testler için {model.TEST_START} başlangıçlı kıyaslar", flush=True)
+    test_bench = benchmarks.collect(test_panel["price"], funds["category"])
+    sim = simulation.run(test_panel["price"], baskets, test_bench, funds["category"])
     export.write_json(Path(args.out) / "data" / "simulation.json", sim)
     if sim.get("available"):
         st = sim["stats"]["aplus_public"]
         print(f"[simülasyon] {sim['dates'][0]} – {sim['dates'][-1]}: A+ sepeti %{st['total']}, "
               f"PPF %{sim['stats']['ppf']['total']}", flush=True)
-    # Model testi sabit günden başlar (model.TEST_START): kendi paneli, notları ve o günü kapsayan kıyasları vardır.
-    # Sıralama, A+ testi ve simülasyon son 5 yıllık pencerede kalır.
-    test_panel = model.test_panel(conn, funds)
-    test_baskets = backtest.run(test_panel, funds)["_baskets"]
-    print(f"[kıyas] model testleri için {model.TEST_START} başlangıçlı kıyaslar", flush=True)
-    test_bench = benchmarks.collect(test_panel["price"], funds["category"])
-    mdl = model.run(test_panel, funds, result["scored"], test_bench, test_baskets)
+    mdl = model.run(test_panel, funds, result["scored"], test_bench, baskets)
     try:  # ayar duyarlılığı ve ileriye doğru test (başarısız olursa model yine yayımlanır)
-        robust.attach(mdl, test_panel, funds, result["scored"], test_bench, test_baskets)
+        robust.attach(mdl, test_panel, funds, result["scored"], test_bench, baskets)
         for p in mdl["profiles"].values():
             r = p.get("robust") or {}
             wf = r.get("walkForward") or {}

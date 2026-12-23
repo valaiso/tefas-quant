@@ -127,7 +127,7 @@ export async function render(app, _route, store) {
     <h2>A+ Sepeti Simülasyonu <span class="model-tag">Aylık yenilenir</span></h2>
     <p>${dateTR(sim.dates[0])} – ${dateTR(sim.dates[sim.dates.length - 1])}: her ay sonunda, o gün bilinen veriyle <b>A+ (GÜÇLÜ AL)</b> notu alan
       fonlardan eşit ağırlıklı bir sepet kuruldu, ertesi işlem günü fiyatından (T+1) alındı ve bir ay tutulup yenilendi. Başlangıç = 100.
-      Komisyon yok (TEFAS), stopaj hesaba katılmadı. Sıkı A+ kuralı 1 yıllık geçmiş istediği için simülasyon, fiyat verisinin başından yaklaşık 1 yıl sonra başlıyor.</p>
+      Komisyon yok (TEFAS), stopaj hesaba katılmadı. Sıkı A+ kuralı 1 yıllık geçmiş istediği için simülasyon, 26.11.2021'de başlayan sabit verinin yaklaşık 1 yıl sonrasından başlar; başlangıcı kaymaz, test her ay uzar.</p>
   </section>
 
   <div class="toolbar"><label class="switch"><input type="checkbox" id="simQ" ${state.qualified ? "checked" : ""}>

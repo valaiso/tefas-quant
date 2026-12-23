@@ -1,13 +1,15 @@
-"""Model Portföyler testinin sabit başlangıcı: gün geçtikçe testin başı ve geçmiş sepetler kaymaz."""
+"""Geçmiş testlerin sabit başlangıcı: gün geçtikçe testin başı ve geçmiş sepetler kaymaz."""
+import re
 import sqlite3
 import unittest
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 import tests  # noqa: F401
 import validate_site as v
-from quant import bes, db, model, report, scoring
+from quant import backtest, bes, db, model, report, scoring, simulation
 
 
 def archive(last):
@@ -54,6 +56,41 @@ class FixedStart(unittest.TestCase):
         out = report.build({"asOf": pts[-1], "profiles": {"atak": {"label": "Atak", "backtest": bt}}}, None, bench)
         self.assertEqual(out["models"][0]["dates"][0], "2023-12-01")
         self.assertEqual(out["models"][0]["series"]["ppf"][0], 100)
+
+
+class AplusTests(unittest.TestCase):
+    """A+ testi (Quant / Backtest) ve A+ Sepeti Simülasyonu."""
+
+    def test_past_signals_stay_when_time_passes(self):
+        def test(last):
+            conn = archive(last)
+            funds = scoring.load_funds(conn)
+            return backtest.run(model.test_panel(conn, funds), funds)
+
+        early, late = test("2022-06-10"), test("2022-08-19")
+        self.assertGreater(len(late["signalDates"]), len(early["signalDates"]))
+        self.assertEqual(late["signalDates"][:len(early["signalDates"])], early["signalDates"])
+        self.assertTrue(early["_baskets"][0]["universe"])   # boş listeler karşılaştırılmasın
+        for a, b in zip(early["_baskets"], late["_baskets"]):
+            self.assertEqual((a["signal"], a["universe"]), (b["signal"], b["universe"]))
+
+    def test_simulation_starts_on_the_same_day(self):
+        starts = set()
+        for last in ("2026-12-18", "2027-12-31"):
+            price = model.test_panel(archive(last), FUNDS)["price"]
+            baskets = [{"signal": i, **{k: ["BBB"] for k in ("aplus", "aplus_public", "universe", "universe_public")}}
+                       for i in scoring.month_ends(price.index) if i >= 252]
+            sim = simulation.run(price, baskets, pd.DataFrame({"ppf": price["AAA"]}))
+            starts.add(sim["dates"][0])
+        self.assertEqual(starts, {"2022-12-01"})
+
+    def test_daily_run_never_uses_the_sliding_window_for_tests(self):
+        src = (Path(__file__).resolve().parent.parent / "scripts" / "update.py").read_text(encoding="utf-8")
+        for call in ("backtest.run", "simulation.run", "model.run", "robust.attach"):
+            args = re.findall(re.escape(call) + r"\((.*)\)", src)
+            self.assertEqual(len(args), 1, call)
+            self.assertIn("test_panel", args[0], call)
+            self.assertNotIn('result["panel"]', args[0], call)
 
 
 class Validator(unittest.TestCase):

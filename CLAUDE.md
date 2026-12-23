@@ -35,7 +35,7 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 |---|---|
 | Fon puanı, ceza, not sınırı | `quant/config.py` (ağırlıklar), `quant/scoring.py`: `compute_metrics` → `*_score` → `score_funds` → `apply_strong_buy` |
 | Pay bölünmesi, kâr payı, hatalı fiyat | `scoring.py`: `adjust_splits`, `adjust_distributions`, `hold_suspect_prices` (hepsi `load_panel` içinde, yani her hesaptan önce) |
-| Güvenli / Dengeli / Atak sepeti | `quant/model.py`: `universe` → `_gate` → `pick`; vergi `_tax_aware`, köklü kurucu sınırı `_enforce_bank`, test `run` ve `_realistic` |
+| Güvenli / Dengeli / Atak sepeti | `quant/model.py`: `universe` → `_gate` → `pick`; vergi `_tax_aware`, köklü kurucu sınırı `_enforce_bank`, test `run` ve `_realistic`, testin sabit başlangıcı `TEST_START` / `test_panel` |
 | BES modelleri | `quant/bes.py`: `model_run`, `_pick`, `_trend` |
 | Yayını durduran denetim | `scripts/validate_site.py` (`errors` durdurur, `warnings` yalnızca gösterilir) |
 | Sayfa → dosya | `app.js`'teki `VIEWS`. Adı farklı olanlar: genel → `overview`, siralama → `ranking`, fon → `fund`, karsilastir → `compare`, hisse → `stocks`, simulasyon → `simulation`, metodoloji → `method`, portfoykarsilastir ve portfoyrapor → `personal`, rapor → `report`, modelrapor → `modelreport`, besrapor → `besreport` |
@@ -65,7 +65,8 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 2. `kap.update` / `kap.update_ter`: KAP Portföy Dağılım Raporları (hata siteyi durdurmaz).
 3. `scoring.run` → `export.build` (`funds.json`, `history/`, `categories.json`, `meta.json`, site dosyaları).
 4. `backtest.run` → `backtest.json`, `changes.json`; `benchmarks.collect` → `benchmarks.json`; `simulation.json`.
-5. `model.run` + `robust.attach` → `model.json`; `bes.run` + `bes.model_run` → `bes.json`, `bes_model.json`.
+5. `model.run` + `robust.attach` → `model.json`; `bes.run` + `bes.model_run` → `bes.json`, `bes_model.json`. Fon ve BES modellerinin geçmiş testi
+   sabit günden (`model.TEST_START`) başlayan kendi paneli ve kıyaslarıyla çalışır; sıralama, A+ testi ve simülasyon son 5 yıllık pencereyi kullanır.
 6. `report.build` → `model_report.json`.
 
 SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `bes_funds`, `meta`, …); KAP tabloları

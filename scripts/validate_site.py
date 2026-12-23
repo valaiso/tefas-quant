@@ -110,6 +110,17 @@ def check_bank_rule(key: str, p: dict) -> list[str]:
     return out
 
 
+MAX_TEST_LAG_MONTHS = 25   # sabit başlangıç günü → 2 yıllık ilk geçmiş → ilk alış (Kasım 2021 → Aralık 2023)
+
+
+def check_test_start(rules: dict, key: str, p: dict) -> list[str]:
+    """Fiyat arşivinin eski ucu kaybolursa (önbellek, tam yeniden çekim) test sessizce daha geç başlar."""
+    start, days = (rules or {}).get("testStart"), (p.get("backtest") or {}).get("dates") or []
+    if not start or not days or _months(start[:7], days[0][:7]) <= MAX_TEST_LAG_MONTHS:
+        return []
+    return [f"{key}: geçmiş test {days[0]} gününde başlıyor; {start} başlangıçlı fiyat arşivi eksik olabilir"]
+
+
 def _sorted_dates(dates) -> bool:
     return all(a < b for a, b in zip(dates, dates[1:]))
 
@@ -204,6 +215,7 @@ def validate(out: Path, max_age_days: int = 6) -> dict:
                 if gone:
                     warnings.append(f"{label} {pk}: sıralamada olmayan fon {', '.join(gone)}")
                 errors += [f"{label} {x}" for x in check_bank_rule(pk, p)]
+                warnings += [f"{label} {x}" for x in check_test_start(m.get("rules"), pk, p)]
             bt = p.get("backtest") or {}
             # TÜFE (hepsi ya da bir dönemi) eksikse Atak'ın "enflasyonu geçmiş" şartı sessizce gevşer, sepet değişir
             if key == "model" and pk != "guvenli":

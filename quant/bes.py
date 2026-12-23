@@ -154,7 +154,7 @@ def run(conn) -> dict | None:
 
 MIN_FUNDS, MAX_FUNDS = 1, 6                 # alt sınır yok, en fazla 6 fon (profil daraltabilir)
 MIN_SCORE = 40.0                         # sepete girmek için en düşük puan (profil değiştirebilir)
-TEST_START = "2021-11-26"                # model paneli ve geçmiş test bu günden başlar (arşivde saklanır)
+TEST_START = model.TEST_START            # model paneli ve geçmiş test bu günden başlar (fon modelleriyle aynı gün)
 # Trend kuralı: fonun varlık sınıfının (profilin uygun fonları, eşit ağırlık) son 12 aylık getirisi BES para
 # piyasası fonlarının ortalamasının gerisindeyse fonun payı para piyasası fonuna geçer. Literatürde en çok sınanan
 # 12 aylık zaman serisi momentumu (Moskowitz, Ooi ve Pedersen 2012; Hurst, Ooi ve Pedersen 2017). Aralık 2026

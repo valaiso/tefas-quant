@@ -21,7 +21,7 @@ const OTHER_PREFIX = "other:";
 const DASHED = new Set(["model", "ppf"]);
 const seriesName = (k, p) => k === "modelNet" ? `${p.label} model (vergi ve valör sonrası)` : k === "model" ? `${p.label} model (vergi öncesi)` : LABELS[k] || k;
 const SLICE = Array.from({ length: 10 }, (_, i) => `var(--s${i + 1})`);  // sepet dilimleri; renkler temadan gelir
-const PERIODS = [["3a", "3A", 3], ["6a", "6A", 6], ["1y", "1Y", 12], ["2y", "2Y", 24], ["3y", "3Y", 36], ["5y", "5Y", 60]];
+const PERIODS = [["3a", "3A", 3], ["6a", "6A", 6], ["1y", "1Y", 12], ["2y", "2Y", 24], ["3y", "3Y", 36], ["5y", "5Y", 60], ["all", "Tümü", null]];
 const ORDER = ["guvenli", "dengeli", "atak"];
 const TONE = { guvenli: "safe", dengeli: "mid", atak: "risk" };
 const BLURB = {
@@ -68,7 +68,7 @@ const GLOSSARY = [
   ["Havuz", "O profilin tüm kapılarını (oynaklık, düşüş, kıyas, sıçrama, not ve bayraklar) geçen aday fon sayısı."],
   ["T+1 alış / o gün bilinen veri", "Geçmiş testte sepet kurulum günü yalnızca o güne kadar bilinen verilerle seçilir ve ertesi işlem günü fiyatından alınmış sayılır; gelecek bilgisi kullanılmaz."],
 ];
-const state = { profile: "guvenli", period: "3y", month: {} };
+const state = { profile: "guvenli", period: "all", month: {} };  // kartlardaki toplam da bütün testin sonucudur
 let cache = null;
 
 async function load() {
@@ -100,7 +100,7 @@ function robustBox(p) {
   const mo = r.months;
   return `<div class="notice robust-box">
     <b>Bu sonuç ne kadar sağlam?</b> Model elle seçilmiş sayılarla (korelasyon sınırı, en düşük puan, risk sınırları…) çalışır ve bu sayılar aynı
-    geçmiş veriye bakılarak seçildi. Her ayar bir adım aşağı ve yukarı oynatılarak, yıllık yenileme ayı ise 12 ayın hepsiyle test tekrarlandı: vergi ve valör sonrası 3 yıllık sonuç
+    geçmiş veriye bakılarak seçildi. Her ayar bir adım aşağı ve yukarı oynatılarak, yıllık yenileme ayı ise 12 ayın hepsiyle test tekrarlandı: vergi ve valör sonrası sonuç
     <b>${r.n} ayarla ${pct(r.min, 0)} – ${pct(r.max, 0)}</b> arasında (ortanca ${pct(r.median, 0)}; bugünkü ayar ${pct(r.base, 0)})${r.noEffect ? `;
     bu profili etkilemeyen ${r.noEffect} ayar sayılmadı` : ""}.
     ${mo ? `<br><b>Yenileme ayı tek başına</b> sonucu ${pct(mo.min.net, 0)} (${mo.min.m}) ile ${pct(mo.max.net, 0)} (${mo.max.m}) arasında değiştiriyor;
@@ -244,7 +244,7 @@ export async function render(app, _route, store) {
     const bt = p.backtest;
     // Geçmiş testin uzunluğu (ay); yalnızca teste sığan dönemlerin düğmesi gösterilir, seçili dönem sığmıyorsa en uzun uygun döneme iner
     const testMonths = bt.available ? (Date.parse(bt.dates[bt.dates.length - 1]) - Date.parse(bt.dates[0])) / (30.44 * 86400000) : 0;
-    const periods = PERIODS.filter(([, , mo], i) => i === 0 || mo <= testMonths + 1);
+    const periods = PERIODS.filter(([, , mo], i) => i === 0 || mo == null || mo <= testMonths + 1);
     const missing = PERIODS.filter((x) => !periods.includes(x)).map(([, l]) => l);
     if (!periods.some(([k]) => k === state.period)) state.period = periods[periods.length - 1][0];
     const months = p.history.map((h) => h.date);
@@ -314,7 +314,7 @@ export async function render(app, _route, store) {
       </div>
       <div class="chart" id="mdlChart"></div>
       <p class="chart-note dim" id="mdlRange"></p>
-      ${missing.length ? `<p class="chart-note dim">${esc(missing.join(" ve "))} sonucu yok: TEFAS 5 yıllık fiyat veriyor, ilk 2 yılı fon seçimi için gerekiyor; geriye ${num(testMonths / 12, 1)} yıllık test kalıyor.</p>` : ""}
+      ${missing.length ? `<p class="chart-note dim">${esc(missing.join(" ve "))} sonucu henüz yok: fiyat arşivi Kasım 2021'de başlıyor, ilk 2 yılı fon seçimi için gerekiyor; test şimdilik ${num(testMonths / 12, 1)} yıllık ve her ay uzuyor.</p>` : ""}
       <div class="kpi-row attr-row" id="mdlAttr"></div>
       ${bt.context?.fundPct != null ? contextBox(p) : ""}
       ${p.robust ? robustBox(p) : ""}
@@ -330,7 +330,7 @@ export async function render(app, _route, store) {
         ${p.taxKeeps?.length ? `Vergi duyarlı geçiş kuralı ${num(p.taxKeeps.length, 0)} kez fonu değiştirmek yerine tuttu (son: ${dateTR(p.taxKeeps[p.taxKeeps.length - 1].date)}, ${esc(p.taxKeeps[p.taxKeeps.length - 1].kept)} tutuldu, ${esc(p.taxKeeps[p.taxKeeps.length - 1].skipped)} alınmadı).` : ""}
         Vergi öncesi çizgi ve kategori kıyasları stopaj öncesidir. Her pay alış tarihindeki stopaj oranıyla vergilenir (30.04.2024'e kadar alınan pay %0);
         bu yüzden test başında alınıp tutulan PPF'nin vergi sonrası değeri, alış tarihi o dönemdeyse vergi öncesiyle aynıdır.
-        Veri 5 yıllık olduğu için test ${dateTR(bt.dates[0])} tarihinde, 2 yıllık geçmişle başlıyor; ilk dönemlerde 3 yıllık pencere henüz yokken kurallar 1 ve 2 yıllık pencerelerle uygulandı (bugünkü sepet her zaman 3 yıllık kuralla kurulur). ${p.history.length} aylık bir test, sonuçlar dikkatle okunmalı.</div>
+        Test ${dateTR(R.testStart || bt.dates[0])}'den başlayan sabit veriyle kurulur, başlangıcı kaymaz: ilk sepet 2 yıllık geçmişle kuruldu ve ${dateTR(bt.dates[0])} tarihinde alındı; ilk dönemlerde 3 yıllık pencere henüz yokken kurallar 1 ve 2 yıllık pencerelerle uygulandı (bugünkü sepet her zaman 3 yıllık kuralla kurulur). ${p.history.length} aylık bir test, sonuçlar dikkatle okunmalı.</div>
     </section>` : ""}
 
     ${months.length ? `<section class="card">

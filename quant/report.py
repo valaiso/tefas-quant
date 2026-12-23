@@ -60,7 +60,8 @@ def _daily(entries: list[tuple[str, dict]], bench: pd.DataFrame) -> dict | None:
     return out
 
 
-def build(mdl: dict, bes_model: dict | None, bench: pd.DataFrame, bes_bench: pd.DataFrame | None = None) -> dict:
+def build(mdl: dict, bes_model: dict | None, bench: pd.DataFrame) -> dict:
+    """bench: model testlerinin başladığı günü de kapsayan kıyaslar (fon ve BES testleri aynı günden başlar)."""
     models, daily = [], []
     # Gösterim serisi: TÜFE ölçüldüğü aya göre (benchmarks.cpi_view); açıklanan son ay attrs'ta
     cpi_known = bench.attrs.get("cpiKnownTo")
@@ -82,8 +83,7 @@ def build(mdl: dict, bes_model: dict | None, bench: pd.DataFrame, bes_bench: pd.
         bt = p.get("backtest") or {}
         mo = bt.get("monthly")
         if mo:
-            e = _entry(f"bes_{key}", f"BES {p.get('label', key)}", "bes", mo["dates"], mo["model"],
-                       bench if bes_bench is None else bes_bench)  # BES testi sabit günden başlar
+            e = _entry(f"bes_{key}", f"BES {p.get('label', key)}", "bes", mo["dates"], mo["model"], bench)
             if e:
                 models.append(e)
         if bt.get("daily"):

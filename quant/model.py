@@ -60,6 +60,10 @@ MIN_HISTORY = 756          # 3 yıl işlem günü (1Y/2Y/3Y getirisi ölçülebi
 # Geçmiş test 2 yıllık veriyle başlar: verinin ilk yıllarında 3 yıllık pencere henüz yoktur, o dönemlerde
 # getiri kuralları ve puan mevcut pencerelerle (1Y, 2Y) verilir. Bugünkü sepet her zaman 3 yıllık kuralla kurulur.
 EARLY_HISTORY = 504
+# Geçmiş test bu günden başlayan veriyle kurulur (arşivde saklanır). Son 5 yıllık pencere kullanılırken testin başı her ay
+# bir ay ileri kayıyor, ilk ay hesaptan çıkıyor ve sepetler birbirine bağlı olduğu için geçmiş sepetler de değişiyordu
+# (23 Aralık 2026: Atak'ın 36 ortak sepetinden 12'si). Bugünkü puanlar bundan etkilenmez: en uzun ölçü 3 yıldır.
+TEST_START = "2021-11-26"
 RISK_DAYS = 504            # Sharpe, düşüş ve sıçrama ölçüleri: son 2 yıl
 MIN_AUM, MIN_INVESTORS = 100e6, 1000
 OK_GRADES = ("A+", "A", "B")
@@ -940,6 +944,13 @@ def _r(x, nd=2, mult=100):
     return None if x is None or pd.isna(x) else round(float(x) * mult, nd)
 
 
+def test_panel(conn, funds: pd.DataFrame) -> dict:
+    """Geçmiş testin fiyat paneli: her çalışmada aynı günden (TEST_START) başlar, sonu veriyle uzar."""
+    panel = scoring.load_panel(conn, start=TEST_START)
+    panel["early_warnings"] = founders.early_warnings(panel["price"], funds)
+    return panel
+
+
 def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFrame,
         baskets: list[dict] | None = None) -> dict:
     price = panel["price"]
@@ -1221,6 +1232,7 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
         "profiles": profiles_out,
         "benchDaily": bench_daily,  # günlük kıyaslar (en büyük düşüş için)
         "rules": {
+            "testStart": TEST_START,
             "minFunds": MIN_FUNDS, "maxFunds": MAX_FUNDS, "minHistoryDays": MIN_HISTORY,
             "minAum": MIN_AUM, "minInvestors": MIN_INVESTORS, "okGrades": OK_GRADES, "maxCorr": MAX_CORR,
             "minW": MIN_W, "maxW": MAX_W, "spikeShare": SPIKE_SHARE, "spikeZ": SPIKE_Z, "spikeDay": SPIKE_DAY,

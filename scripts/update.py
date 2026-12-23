@@ -76,9 +76,15 @@ def main() -> int:
         st = sim["stats"]["aplus_public"]
         print(f"[simülasyon] {sim['dates'][0]} – {sim['dates'][-1]}: A+ sepeti %{st['total']}, "
               f"PPF %{sim['stats']['ppf']['total']}", flush=True)
-    mdl = model.run(result["panel"], funds, result["scored"], bench, baskets)
+    # Model testi sabit günden başlar (model.TEST_START): kendi paneli, notları ve o günü kapsayan kıyasları vardır.
+    # Sıralama, A+ testi ve simülasyon son 5 yıllık pencerede kalır.
+    test_panel = model.test_panel(conn, funds)
+    test_baskets = backtest.run(test_panel, funds)["_baskets"]
+    print(f"[kıyas] model testleri için {model.TEST_START} başlangıçlı kıyaslar", flush=True)
+    test_bench = benchmarks.collect(test_panel["price"], funds["category"])
+    mdl = model.run(test_panel, funds, result["scored"], test_bench, test_baskets)
     try:  # ayar duyarlılığı ve ileriye doğru test (başarısız olursa model yine yayımlanır)
-        robust.attach(mdl, result["panel"], funds, result["scored"], bench, baskets)
+        robust.attach(mdl, test_panel, funds, result["scored"], test_bench, test_baskets)
         for p in mdl["profiles"].values():
             r = p.get("robust") or {}
             wf = r.get("walkForward") or {}
@@ -93,19 +99,12 @@ def main() -> int:
               + ", ".join(f"{b['c']} %{b['w']}" for b in p["basket"])
               + f" · geçmiş %{st.get('total')}", flush=True)
     # BES: ayrı skorlama ve uzun vadeli şirket modelleri; hatası siteyi durdurmaz
-    bm, bench_bes = None, None
+    bm = None
     try:
         bres = bes.run(conn)
         if bres is not None:
             export.write_bes(bres, Path(args.out))
-            # BES geçmiş testi sabit günden başlar (bes.TEST_START); kıyaslar (TÜFE, altın, dolar, PPF) o günü de kapsamalı
-            bench_bes = bench
-            mp = bres["model_panel"]["price"]
-            if len(mp) and mp.index[0] < bench.index[0]:
-                print(f"[kıyas] BES testi için {mp.index[0].date()} başlangıçlı kıyaslar", flush=True)
-                bench_bes = benchmarks.collect(scoring.load_panel(conn, "prices", start=mp.index[0].strftime("%Y-%m-%d"))["price"],
-                                               funds["category"])
-            bm = bes.model_run(bres, bench_bes)
+            bm = bes.model_run(bres, test_bench)  # BES testi de aynı sabit günden başlar
             export.write_json(Path(args.out) / "data" / "bes_model.json", bm)
             bb = (bm.get("befas") or {}).get("basket", [])
             print(f"[bes model] BEFAS sepeti: " + ", ".join(f"{x['c']} %{x['w']}" for x in bb)
@@ -114,7 +113,7 @@ def main() -> int:
         import traceback
         traceback.print_exc()
         print(f"[bes] üretilemedi: {exc}", flush=True)
-    rp = report.build(mdl, bm, bench, bes_bench=bench_bes)
+    rp = report.build(mdl, bm, test_bench)
     export.write_json(Path(args.out) / "data" / "model_report.json", rp)
     print(f"[model rapor] {', '.join(m['label'] + ' ' + str(len(m['dates'])) + ' nokta' for m in rp['models'])}", flush=True)
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

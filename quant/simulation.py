@@ -5,11 +5,13 @@ Kurallar
 * Sepet her ay sonu, yalnızca o güne kadar bilinen veriyle verilen A+ notlarından
   kurulur (QuantBacktest ile aynı point-in-time notlar).
 * Alış T+1 fiyatından; sepet bir sonraki sinyalin T+1 gününe kadar tutulur ve
-  yeniden eşit ağırlıklandırılır. Komisyon yok (TEFAS), stopaj dahil değil.
+  yeniden eşit ağırlıklandırılır. Komisyon yok (TEFAS). Çizgiler vergi öncesidir; *_net çizgileri aylık satışların
+  stopajını ve satılan paranın valörde beklediği günleri de sayar (model testiyle aynı hesap: model._realistic).
 * Ay içinde fiyatı yayımlanmayı bırakan fon son fiyatıyla değerlenir.
 * A+ fon yoksa o ay nakit (PPF ortalaması) tutulur.
-* Kıyaslar aynı tarihlerde ölçülür: tüm fonların eşit ağırlıklı sepeti, PPF
-  ortalaması, gram altın, dolar/TL ve TÜFE.
+* Kıyaslar aynı tarihlerde ölçülür: aynı kategorilerin ortalaması (her A+ fon yerine kendi kategorisinin bütün
+  fonları; notun katkısını gösteren kıyas budur), tüm fonların eşit ağırlıklı sepeti, PPF ortalaması, gram altın,
+  dolar/TL ve TÜFE. "Tüm fonlar" sepetinin kategori dağılımı A+ sepetininkinden farklıdır.
 """
 from __future__ import annotations
 
@@ -47,8 +49,27 @@ def _stats(level: pd.Series, monthly: pd.Series, ppf_monthly: pd.Series | None, 
     return out
 
 
+EDGE_T = 3.0     # 8 kategori birden sınanıyor: tek sınamada yeten 2, birinin şansla "işe yaradı" görünmesine yol açar
+LUCK_T = 2.0
+
+
+def _edge(diff: pd.Series) -> dict:
+    """Aylık fark (A+ eksi kıyas) gerçek mi, şans mı? mean: ayda puan; t: ortalamanın standart hatasına oranı.
+    verdict: "works" (t en az EDGE_T ve testin iki yarısında da artı), "none" (ortalama artı değil), "unclear"."""
+    d = diff.dropna() * 100
+    if len(d) < 3:
+        return {"months": int(len(d)), "mean": None, "t": None, "first": None, "second": None, "hit": None, "verdict": "unclear"}
+    mean, sd, half = float(d.mean()), float(d.std()), len(d) // 2
+    t = mean / (sd / np.sqrt(len(d))) if sd > 0 else 0.0
+    first, second = float(d.iloc[:half].mean()), float(d.iloc[half:].mean())
+    verdict = "none" if mean <= 0 else "works" if t >= EDGE_T and first > 0 and second > 0 else "unclear"
+    return {"months": int(len(d)), "mean": round(mean, 2), "t": round(t, 1), "first": round(first, 2),
+            "second": round(second, 2), "hit": round(float((d > 0).mean() * 100), 1), "verdict": verdict}
+
+
 def run(price: pd.DataFrame, baskets: list[dict], bench: pd.DataFrame,
-        category: pd.Series | None = None) -> dict:
+        category: pd.Series | None = None, funds: pd.DataFrame | None = None) -> dict:
+    """funds verilirse vergi ve valör sonrası çizgiler de hesaplanır (stopaj ve valör fon tablosundan)."""
     px = price.ffill()
     dates = price.index
     # Yalnızca A+ fonu olan ilk aydan başla (sıkı kural: ilk sinyal ~Ekim 2024)
@@ -80,6 +101,20 @@ def run(price: pd.DataFrame, baskets: list[dict], bench: pd.DataFrame,
                 rets.append(float(ppf_lvl.loc[b] / ppf_lvl.loc[a] - 1))
         return pd.Series(rets, index=points[1:])
 
+    def peer_returns(key: str, pool: str) -> pd.Series:
+        """Her A+ fon yerine kendi kategorisinin bütün fonları: kategori dağılımı aynı, not seçimi yok."""
+        rets = []
+        for k in range(len(points) - 1):
+            a, b = points[k], points[k + 1]
+            codes = baskets[k][key]
+            if not codes:
+                rets.append(float(ppf_lvl.loc[b] / ppf_lvl.loc[a] - 1))
+                continue
+            r = (px.loc[b, baskets[k][pool]] / px.loc[a, baskets[k][pool]] - 1).dropna().clip(-0.95, 5)
+            by = r.groupby(category.reindex(r.index)).mean()
+            rets.append(float(by.reindex(category.reindex(codes)).mean()))
+        return pd.Series(rets, index=points[1:])
+
     def level_from(rets: pd.Series) -> pd.Series:
         lvl = (1 + rets).cumprod() * 100
         return pd.concat([pd.Series([100.0], index=[points[0]]), lvl])
@@ -98,6 +133,30 @@ def run(price: pd.DataFrame, baskets: list[dict], bench: pd.DataFrame,
         lvl = level_from(r)
         series[key] = {"label": label, "v": [round(float(x), 3) for x in lvl.values]}
         stats[key] = _stats(lvl, r, ppf_m)
+    edge = None
+    if category is not None:
+        for key, pool, name in [("aplus_public", "universe_public", "peer_public"), ("aplus", "universe", "peer")]:
+            r = peer_returns(key, pool)
+            lvl = level_from(r)
+            series[name] = {"label": "Aynı kategorilerin ortalaması", "v": [round(float(x), 3) for x in lvl.values]}
+            stats[name] = _stats(lvl, r, ppf_m)
+            if name == "peer_public":
+                edge = _edge(basket_returns(key) - r)
+    if funds is not None:
+        from .model import _realistic  # model bu modülü kullanır; döngüsel içe aktarma olmasın
+
+        def after_tax(name: str, label: str, codes_of) -> None:
+            hist = [{"i": b["signal"], "funds": [{"code": c, "w": 1 / len(codes_of(b))} for c in codes_of(b)]} for b in baskets]
+            res = _realistic(hist, dates, px, ppf_lvl.reindex(dates).ffill(), funds)
+            if len(res["values"]) != len(points):
+                return
+            lvl = pd.Series(res["values"], index=points)
+            series[name] = {"label": label, "v": [round(float(x), 3) for x in lvl.values]}
+            stats[name] = _stats(lvl, lvl.pct_change().dropna(), None, pd.Series(res["days"]).sort_index())
+
+        after_tax("aplus_public_net", "A+ sepeti (vergi ve valör sonrası)", lambda b: b["aplus_public"])
+        after_tax("aplus_net", "A+ sepeti (vergi ve valör sonrası)", lambda b: b["aplus"])
+        after_tax("ppf_net", "PPF (vergi sonrası, alınıp tutulsa)", lambda b: [])
     for key, label in [("ppf", "PPF ortalaması"), ("gold", "Gram altın"), ("tufe", "TÜFE"), ("usd", "Dolar/TL")]:
         lvl = bench_level(key)
         if lvl is None:
@@ -122,6 +181,8 @@ def run(price: pd.DataFrame, baskets: list[dict], bench: pd.DataFrame,
                 "stats": {"aplus": _stats(la, ra, None), "universe": _stats(lu, ru, None)},
                 "beat": round(float((ra > ru).mean() * 100), 1),
                 "monthsWithAplus": int(months_with),
+                # yalnızca kategoride A+ fon bulunan aylar (diğerlerinde sepet kategoriyle aynıdır, fark sıfır çıkar)
+                "edge": _edge((ra - ru)[[any(category.get(c) == cat for c in b["aplus_public"]) for b in baskets[:len(ra)]]]),
             }
 
     holdings = [
@@ -136,5 +197,7 @@ def run(price: pd.DataFrame, baskets: list[dict], bench: pd.DataFrame,
         "stats": stats,
         "holdings": holdings,
         "byCategory": by_cat,
-        "rules": "Aylık yeniden dengeleme, eşit ağırlık, T+1 alış, komisyon ve stopaj hariç",
+        "edge": edge,
+        "luckT": LUCK_T,
+        "rules": "Aylık yeniden dengeleme, eşit ağırlık, T+1 alış, komisyon yok; *_net çizgileri stopaj ve valör sonrası",
     }

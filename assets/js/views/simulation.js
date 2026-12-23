@@ -4,10 +4,40 @@ import { lineChart } from "../chart.js";
 const COLORS = {
   aplus_public: "var(--brand-3)", aplus: "var(--brand-3)",
   universe_public: "var(--text-dim)", universe: "var(--text-dim)",
+  peer_public: "var(--c5)", peer: "var(--c5)", aplus_public_net: "var(--c8)", aplus_net: "var(--c8)", ppf_net: "var(--c3)",
   ppf: "var(--c6)", gold: "var(--c7, #ca8a04)", tufe: "var(--c2)", usd: "var(--c4)",
 };
 const state = { qualified: false, cat: null, month: null, period: "all" };
 const PERIODS = [["1a", "1A", 1], ["3a", "3A", 3], ["6a", "6A", 6], ["1y", "1Y", 12], ["2y", "2Y", 24], ["3y", "3Y", 36], ["all", "Tümü", null]];
+// Başta gizli çizgiler (açıklamadaki ada basınca açılır); hepsi tabloda yazar
+const HIDDEN_AT_START = ["universe_public", "universe", "aplus_public_net", "aplus_net", "ppf_net", "usd"];
+const cleanLabel = (s) => s.replace(" (nitelikli dahil)", "");
+// Kategori yargısı (quant/simulation.py _edge): sınıf, sonuç
+const VERDICT = { works: ["up", "İşe yaradı"], unclear: ["dim", "Belirsiz"], none: ["down", "İşe yaramadı"] };
+
+/** Bütün testin özeti: notun katkısı şanstan ayrılıyor mu, vergi sonrası ne kalıyor. */
+function edgeNote(sim) {
+  const e = sim.edge, net = sim.stats.aplus_public_net, ppf = sim.stats.ppf_net;
+  if (e?.mean == null) return "";
+  const luck = Math.abs(e.t) < (sim.luckT ?? 2);
+  return `<br><b>Bütün testin sonucu:</b> A+ sepeti, aynı kategorilerin ortalamasının ayda ortalama ${num(Math.abs(e.mean), 2)} puan ${e.mean >= 0 ? "önünde" : "gerisinde"}
+      (${e.months} ay)${luck ? "; bu fark şanstan ayırt edilemeyecek kadar küçük" : "; bu fark şansla açıklanamayacak kadar düzenli"}.
+      ${net && ppf ? `Vergi ve valör sonrası A+ sepeti ${pct(net.total, 1)}, alınıp hiç satılmayan PPF ${pct(ppf.total, 1)} getirdi.` : ""}`;
+}
+
+/** Notun hangi kategoride işe yaradığı (bütün test; dönem düğmesinden etkilenmez). */
+function edgeTable(byCategory) {
+  const rows = Object.entries(byCategory).filter(([, c]) => c.edge?.mean != null).sort((a, b) => b[1].edge.t - a[1].edge.t);
+  if (!rows.length) return "";
+  const sg = (v) => `<td class="${v >= 0 ? "up" : "down"}">${v > 0 ? "+" : ""}${num(v, 2)}</td>`;
+  return `<div class="table-wrap"><table id="edgeTable" class="compact">
+      <thead><tr><th class="left">Kategori</th><th class="left">A+ notu</th><th>Fark / ay</th><th>Geçen ay</th><th>İlk yarı</th><th>İkinci yarı</th></tr></thead>
+      <tbody>${rows.map(([k, { edge: e }]) => `<tr><td class="left">${esc(k)}</td><td class="left ${VERDICT[e.verdict][0]}"><b>${VERDICT[e.verdict][1]}</b></td>
+        ${sg(e.mean)}<td>%${num(e.hit, 0)}</td>${sg(e.first)}${sg(e.second)}</tr>`).join("")}</tbody></table></div>
+    <p class="chart-note dim">Fark (puan): A+ fonların o ayki ortalama getirisi eksi kategorinin bütün fonlarının ortalaması; yalnızca kategoride A+ fon olan aylar sayılır, vergi öncesidir.
+      <b>İşe yaradı:</b> fark testin iki yarısında da artı ve şansla açıklanamayacak kadar düzenli. <b>İşe yaramadı:</b> A+ fonlar ortalamada kategorisini geçemedi.
+      <b>Belirsiz:</b> fark var ama güvenilecek kadar düzenli değil. Bütün testten hesaplanır, dönem seçimiyle değişmez ve her gün yenilenir.</p>`;
+}
 
 /** Seçilen dönemin başlangıç noktası: son günden o kadar ay geriye en yakın nokta (aylık noktalarda en çok ~2 hafta sapar). */
 export function startIndex(dates, months) {
@@ -127,7 +157,7 @@ export async function render(app, _route, store) {
     <h2>A+ Sepeti Simülasyonu <span class="model-tag">Aylık yenilenir</span></h2>
     <p>${dateTR(sim.dates[0])} – ${dateTR(sim.dates[sim.dates.length - 1])}: her ay sonunda, o gün bilinen veriyle <b>A+ (GÜÇLÜ AL)</b> notu alan
       fonlardan eşit ağırlıklı bir sepet kuruldu, ertesi işlem günü fiyatından (T+1) alındı ve bir ay tutulup yenilendi. Başlangıç = 100.
-      Komisyon yok (TEFAS), stopaj hesaba katılmadı. Sıkı A+ kuralı 1 yıllık geçmiş istediği için simülasyon, 26.11.2021'de başlayan sabit verinin yaklaşık 1 yıl sonrasından başlar; başlangıcı kaymaz, test her ay uzar.</p>
+      Komisyon yok (TEFAS). Çizgiler vergi öncesidir; "vergi ve valör sonrası" satırı her ay satılan fonların stopajını ve paranın valörde boşta beklediği günleri de sayar. Sıkı A+ kuralı 1 yıllık geçmiş istediği için simülasyon, 26.11.2021'de başlayan sabit verinin yaklaşık 1 yıl sonrasından başlar; başlangıcı kaymaz, test her ay uzar.</p>
   </section>
 
   <div class="toolbar"><label class="switch"><input type="checkbox" id="simQ" ${state.qualified ? "checked" : ""}>
@@ -150,8 +180,14 @@ export async function render(app, _route, store) {
     <div class="notice">
       <b>Nasıl okunmalı?</b> Notlar fonları <b>kendi kategorisi içinde</b> sıralar; sepet ise hisse, altın, para piyasası gibi her kategoriden
       A+ fonları karıştırır. Bu yüzden altın ya da PPF ile karşılaştırma, aynı zamanda "o dönem hangi varlık sınıfı kazandı" sorusunu da ölçer.
-      Notların başarısını en doğru gösteren kıyas <b>"Tüm fonlar"</b> sepeti (aynı karışım, not seçimi yok) ve aşağıdaki kategori içi karşılaştırmadır.
+      Notların başarısını gösteren kıyas <b>"Aynı kategorilerin ortalaması"</b> satırıdır: her A+ fon yerine kendi kategorisinin bütün fonları alınır, yani dağılım aynıdır, not seçimi yoktur.
+      "Tüm fonlar" sepetinin kategori dağılımı farklıdır; onunla aradaki farkın bir bölümü seçimden değil dağılımdan gelir.${edgeNote(sim)}
     </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>A+ notu hangi kategoride işe yaradı?</h2><span class="sub">Bütün test</span></div>
+    ${edgeTable(sim.byCategory)}
   </section>
 
   <section class="card">
@@ -174,20 +210,23 @@ export async function render(app, _route, store) {
     const q = state.qualified;
     const i0 = startIndex(sim.dates, periodMonths());
     const d = sim.dates.slice(i0);
-    const keys = [q ? "aplus" : "aplus_public", q ? "universe" : "universe_public", "ppf", "gold", "tufe", "usd"].filter((k) => sim.series[k]);
+    const keys = [...(q ? ["aplus", "aplus_net", "peer", "universe"] : ["aplus_public", "aplus_public_net", "peer_public", "universe_public"]),
+      "ppf", "ppf_net", "gold", "tufe", "usd"].filter((k) => sim.series[k]);
     const series = keys.map((k) => ({
-      name: sim.series[k].label.replace(" (nitelikli dahil)", ""),
-      d, v: windowed(sim.series[k].v, i0), color: COLORS[k], dashed: k.startsWith("universe"),
+      name: cleanLabel(sim.series[k].label),
+      d, v: windowed(sim.series[k].v, i0), color: COLORS[k], dashed: /^(universe|peer)/.test(k),
     }));
-    lineChart(app.querySelector("#simChart"), series, { base: 100, height: 320, format: (v) => num(v, 0) });
-    app.querySelector("#simRange").textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · dönem başı = 100 · aylık yeniden dengeleme`;
+    const chartEl = app.querySelector("#simChart");
+    chartEl._hidden = chartEl._hidden || new Set(HIDDEN_AT_START.filter((k) => sim.series[k]).map((k) => cleanLabel(sim.series[k].label)));
+    lineChart(chartEl, series, { base: 100, height: 320, format: (v) => num(v, 0) });
+    app.querySelector("#simRange").textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · dönem başı = 100 · aylık yeniden dengeleme · açıklamadaki adlara basarak çizgileri aç / kapat`;
     app.querySelector("#simStatsSub").textContent = `${dateTR(d[0])} – ${dateTR(d[d.length - 1])} · aylık getirilerden${periodMonths() && periodMonths() < 12 ? " · yıllık getiri 1 yıldan kısa dönemde gösterilmez" : ""}`;
     const ppfW = sim.series.ppf ? windowed(sim.series.ppf.v, i0) : null;
-    const stats = Object.fromEntries(keys.map((k) => [k, windowStats(d, windowed(sim.series[k].v, i0), k === "ppf" ? null : ppfW)]));
+    const stats = Object.fromEntries(keys.map((k) => [k, windowStats(d, windowed(sim.series[k].v, i0), k === "ppf" || k.endsWith("_net") ? null : ppfW)]));
     app.querySelector("#simStats").innerHTML = `
       <thead><tr><th class="left">Sepet / varlık</th><th>Toplam</th><th>Yıllık</th><th>Maks. düşüş</th><th>Oynaklık</th>
         <th>En kötü / en iyi ay</th><th>Pozitif ay</th><th>PPF'yi geçen ay</th></tr></thead>
-      <tbody>${keys.map((k, i) => statRow(sim.series[k]?.label.replace(" (nitelikli dahil)", "") || k, stats[k], i === 0 ? "is-self" : "")).join("")}</tbody>`;
+      <tbody>${keys.map((k, i) => statRow(cleanLabel(sim.series[k].label), stats[k], i === 0 ? "is-self" : "")).join("")}</tbody>`;
   };
 
   const drawCat = () => {

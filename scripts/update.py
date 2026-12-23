@@ -75,7 +75,7 @@ def main() -> int:
                                              **({"tufe1y": ca["pct"], "tufeMonth": ca["month"]} if ca else {})}})
     print(f"[kıyas] geçmiş testler için {model.TEST_START} başlangıçlı kıyaslar", flush=True)
     test_bench = benchmarks.collect(test_panel["price"], funds["category"])
-    sim = simulation.run(test_panel["price"], baskets, test_bench, funds["category"])
+    sim = simulation.run(test_panel["price"], baskets, test_bench, funds["category"], funds)
     export.write_json(Path(args.out) / "data" / "simulation.json", sim)
     if sim.get("available"):
         st = sim["stats"]["aplus_public"]

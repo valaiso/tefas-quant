@@ -36,6 +36,7 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 | Fon puanı, ceza, not sınırı | `quant/config.py` (ağırlıklar), `quant/scoring.py`: `compute_metrics` → `*_score` → `score_funds` → `apply_strong_buy` |
 | Pay bölünmesi, kâr payı, hatalı fiyat | `scoring.py`: `adjust_splits`, `adjust_distributions`, `hold_suspect_prices` (hepsi `load_panel` içinde, yani her hesaptan önce) |
 | Güvenli / Dengeli / Atak sepeti | `quant/model.py`: `universe` → `_gate` → `pick`; vergi `_tax_aware`, köklü kurucu sınırı `_enforce_bank`, test `run` ve `_realistic`, testin sabit başlangıcı `TEST_START` / `test_panel` |
+| A+ testi ve simülasyonu | `quant/backtest.py`: `run`; `quant/simulation.py`: `run` (aynı kategori kıyası, vergi ve valör sonrası çizgiler), kategori yargısı `_edge` |
 | BES modelleri | `quant/bes.py`: `model_run`, `_pick`, `_trend` |
 | Yayını durduran denetim | `scripts/validate_site.py` (`errors` durdurur, `warnings` yalnızca gösterilir) |
 | Sayfa → dosya | `app.js`'teki `VIEWS`. Adı farklı olanlar: genel → `overview`, siralama → `ranking`, fon → `fund`, karsilastir → `compare`, hisse → `stocks`, simulasyon → `simulation`, metodoloji → `method`, portfoykarsilastir ve portfoyrapor → `personal`, rapor → `report`, modelrapor → `modelreport`, besrapor → `besreport` |

@@ -20,7 +20,7 @@ Yayın: https://valaiso.github.io/tefas-quant/ (GitHub Pages). Sunucu yok; büt�
 ## Komutlar
 
 ```
-python -m unittest discover -s tests          # tüm testler (CI'daki komut), ~2 sn
+python -m unittest discover -s tests          # tüm testler (CI'daki komut), ~45 sn (çoğu test_no_lookahead); tek dosya: python -m unittest tests.test_scoring_core
 python scripts/update.py --skip-fetch         # veri çekmeden skorla + dist/ üret (data/tefas.sqlite gerekir)
 python scripts/validate_site.py --out dist    # üretilen sitenin veri denetimi
 python -m http.server 8765 --directory dist   # dist/'i yerelde aç (.claude/launch.json: tefas-dist)
@@ -38,6 +38,7 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 | Güvenli / Dengeli / Atak sepeti | `quant/model.py`: `universe` → `_gate` → `pick`; vergi `_tax_aware`, köklü kurucu sınırı `_enforce_bank`, test `run` ve `_realistic`, testin sabit başlangıcı `TEST_START` / `test_panel` |
 | A+ testi ve simülasyonu | `quant/backtest.py`: `run`; `quant/simulation.py`: `run` (aynı kategori kıyası, vergi ve valör sonrası çizgiler), kategori yargısı `_edge` |
 | BES modelleri | `quant/bes.py`: `model_run`, `_pick`, `_trend` |
+| Puanlama testleri, geleceğe bakış denetimi | `tests/test_scoring_core.py` (elle hesaplanan ölçüler, not ve ceza sınırları), `tests/test_no_lookahead.py` (gelecek değişince geçmiş not, sepet ve sonuçlar değişmemeli) |
 | Yayını durduran denetim | `scripts/validate_site.py` (`errors` durdurur, `warnings` yalnızca gösterilir) |
 | Sayfa → dosya | `app.js`'teki `VIEWS`. Adı farklı olanlar: genel → `overview`, siralama → `ranking`, fon → `fund`, karsilastir → `compare`, hisse → `stocks`, simulasyon → `simulation`, metodoloji → `method`, portfoykarsilastir ve portfoyrapor → `personal`, rapor → `report`, modelrapor → `modelreport`, besrapor → `besreport` |
 
@@ -52,7 +53,11 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 - **`export.build(out_dir)` çıktı klasörünü önce siler** (`shutil.rmtree`). `--out` olarak asla depo kökünü verme.
 - **Geleceğe bakış yok.** Backtest, model ve BES testleri her tarihte yalnızca o güne kadarki veriyi kullanmalı
   (point-in-time). Yeni bir kural eklerken bunun geçmişe nasıl uygulandığını açıkça düşün; sitedeki kural metinleri
-  "kurallar X tarihinde değişti" notlarıyla bunu kullanıcıya söylüyor.
+  "kurallar X tarihinde değişti" notlarıyla bunu kullanıcıya söylüyor. `tests/test_no_lookahead.py` bunu denetler. Bilinen küçük
+  sızıntılar orada `expectedFailure` olarak durur (`load_panel`: yılda 4'ten sık kâr payı kuralı, bekletilen fiyatın onayı);
+  biri düzeltilince "unexpected success" çıkar, işareti kaldır.
+- **Para akışı `panel["flow_price"]` ile hesaplanır**, `panel["price"]` ile değil: `price` getiri için kâr payı ve yapısal kırılmada geriye
+  doğru ölçeklenir, `flow_price` yalnızca pay bölünmesinde.
 - **Site metinleri veriyle tutarlı olmalı.** `tests/test_site.py`, `index.html` menüsünü ve `app.js`'teki `VIEWS`
   nesnesini regex ile okur (`const VIEWS = {` … `\n};`, her satır `  ad: { … },`). Bu biçimi koru. Model kural metinleri
   `assets/js/views/model.js`'te; Python tarafındaki kural değişince metni de güncelle.

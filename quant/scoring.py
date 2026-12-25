@@ -46,9 +46,14 @@ def load_panel(conn: sqlite3.Connection, table: str = "prices", start: str | Non
         col: df.pivot(index="date", columns="code", values=col).sort_index()
         for col in ("price", "shares", "investors", "size")
     }
+    # Para akışının fiyatı (compute_metrics): payların o gün gerçekten alınıp satıldığı fiyat. Pay bölünmesi düzeltilir (pay adedi
+    # de çevrildiği için), kâr payı ve yapısal kırılma düzeltilmez: onlar yalnızca getiri içindir. Akış düzeltilmiş fiyatla
+    # hesaplanınca sonradan olan bir dağıtım ya da kırılma geçmiş ayların akış oranını değiştiriyordu (ör. OSF: %11 yerine %100).
+    panel["flow_price"] = panel["price"].copy()
     panel["splits"] = adjust_splits(panel)
     panel["suspects"] = hold_suspect_prices(panel)
     panel["distributions"] = adjust_distributions(panel, conn) if table == "prices" else []
+    panel["flow_price"] = panel["flow_price"].where(panel["price"].notna())  # beklemeye alınan fiyat akışta da kullanılmaz
     return panel
 
 
@@ -125,6 +130,8 @@ def adjust_splits(panel: dict[str, pd.DataFrame]) -> list[dict]:
             continue
         before = price.index[:i]
         price.loc[before, code] = price.loc[before, code] / k
+        if "flow_price" in panel:
+            panel["flow_price"].loc[before, code] /= k
         shares.loc[before, code] = shares.loc[before, code] * k
         splits.append({"code": code, "date": day.strftime("%Y-%m-%d"), "factor": k})
     return splits
@@ -383,7 +390,7 @@ def compute_metrics(panel: dict[str, pd.DataFrame], funds: pd.DataFrame,
         else:
             m[f"investor_delta_{key}"] = np.nan
             m[f"investor_pct_{key}"] = np.nan
-    flow = shares.diff() * px
+    flow = shares.diff() * panel.get("flow_price", price)[keep].ffill(limit=5)
     m["flow_1w"] = flow.iloc[-5:].sum(min_count=1)
     m["flow_1m"] = flow.iloc[-21:].sum(min_count=1)
     m["flow_3m"] = flow.iloc[-63:].sum(min_count=1)

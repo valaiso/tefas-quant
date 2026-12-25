@@ -58,6 +58,15 @@ class Trend(unittest.TestCase):
     def test_not_enough_history_keeps_basket(self):
         self.assertEqual(self.run_trend(i=100), self.picks)
 
+    def test_later_prices_do_not_matter(self):
+        i = 270
+        before = self.run_trend(i=i)
+        self.assertIn(bes.PPF_CODE, {f["code"] for f in before})
+        self.px, self.rf = self.px.copy(), self.rf.copy()
+        self.px.iloc[i + 1:] *= [9, 9, 0.1, 0.1]
+        self.rf.iloc[i + 1:] *= 5
+        self.assertEqual(self.run_trend(i=i), before)
+
     def test_whole_basket_can_move(self):
         self.rf = _px(PPF=0.95)["PPF"]
         out = self.run_trend()

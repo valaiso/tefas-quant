@@ -1,4 +1,4 @@
-import { esc, num, pct, pctCell, money, dateTR, gradeBadge, signalPill, codeChip, scoreBar, COMPONENT_LABELS, RETURN_LABELS, absText } from "../util.js";
+import { esc, num, pct, pctCell, money, dateTR, gradeBadge, signalPill, codeChip, scoreBar, COMPONENT_LABELS, RETURN_LABELS, absText, totalPenalty } from "../util.js";
 import { lineChart, rebase } from "../chart.js";
 import { bindRows, gradeCheckNote } from "./common.js";
 import { loadHoldings, similar, stockName, stockKey } from "../holdings.js";
@@ -58,7 +58,7 @@ export async function render(app, route, store, opts = {}) {
   const peers = store.funds.filter((x) => x.k === f.k).sort((a, b) => a.rk - b.rk);
   const around = peers.slice(0, 8);
   if (!around.includes(f)) around.push(f);
-  const totalPenalty = f.p.investor + f.p.outflow + f.p.anomaly + (f.p.founder || 0) + (f.p.drawdown || 0);
+  const penaltySum = totalPenalty(f);
   const rk = f.rk2 || {};
   // Kurucu uyarıları: SPK'nın fonlarını kapattığı şirketler (süresiz) ve aşırı getiri yazan kurucular (12 ay)
   const founderName = (f.fd || "").replace(/\s+/g, " ").trim();
@@ -148,7 +148,7 @@ export async function render(app, route, store, opts = {}) {
 
   <div class="grid grid-2">
     <section class="card">
-      <div class="card-head"><h2>Skor nasıl oluştu?</h2><span class="sub">${totalPenalty ? `Toplam ceza −${num(totalPenalty, 1)}` : "Ceza yok"}</span></div>
+      <div class="card-head"><h2>Skor nasıl oluştu?</h2><span class="sub">${penaltySum ? `Toplam ceza −${num(penaltySum, 1)}` : "Ceza yok"}</span></div>
       ${waterfall(f, store.meta.config.weights)}
     </section>
     <section class="card">

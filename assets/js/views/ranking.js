@@ -1,4 +1,4 @@
-import { esc, num, pctCell, money, gradeBadge, codeChip, scoreBar, SIGNALS, trUpper, debounce, absCtx, absDiff, monthLong } from "../util.js";
+import { esc, num, pctCell, money, gradeBadge, codeChip, scoreBar, SIGNALS, trUpper, debounce, absCtx, absDiff, monthLong, totalPenalty } from "../util.js";
 import { qualifiedToggle, includeQualified, bindQualified, bindRows, gradeCheckNote, bindSort, showSort } from "./common.js";
 
 const PAGE = 50;
@@ -18,10 +18,8 @@ const COLUMNS = [
   { key: "sh", label: "Sharpe", get: (f) => f.m.sharpe },
   { key: "inv", label: "Yatırımcı", get: (f) => f.inv },
   { key: "aum", label: "Büyüklük", get: (f) => f.aum },
-  { key: "pen", label: "Ceza", get: (f) => penalty(f), title: "Toplam ceza puanı" },
+  { key: "pen", label: "Ceza", get: totalPenalty, title: "Toplam ceza puanı" },
 ];
-
-const penalty = (f) => (f.p.investor || 0) + (f.p.outflow || 0) + (f.p.anomaly || 0);
 
 const state = { q: "", cat: "", sig: "", sort: "s", dir: -1, page: 0, picked: new Set() };
 const ASC = ["rk", "c", "k", "vol", "pen"];
@@ -98,7 +96,7 @@ export function render(app, route, store) {
         <td>${pctCell(f.r["1a"])}</td><td>${pctCell(f.r["3a"])}</td><td class="c-r1y">${pctCell(f.r["1y"])}</td><td>${pctCell(f.r["3y"])}</td>
         <td>%${num(f.m.vol, 1)}</td><td class="c-sh">${num(f.m.sharpe)}</td>
         <td>${num(f.inv, 0)}</td><td>${money(f.aum)}</td>
-        <td class="${penalty(f) > 0 ? "down" : "dim"}">${penalty(f) > 0 ? "−" + num(penalty(f), 1) : "—"}</td>
+        <td class="${totalPenalty(f) > 0 ? "down" : "dim"}">${totalPenalty(f) > 0 ? "−" + num(totalPenalty(f), 1) : "—"}</td>
       </tr>`).join("") || `<tr><td colspan="${COLUMNS.length + 1}" class="empty">Filtreye uyan fon yok</td></tr>`;
 
     showSort(app, state.sort, state.dir);

@@ -95,6 +95,10 @@ export const COMPONENT_LABELS = {
   portfolio: "Portföy Kalitesi",
 };
 
+/** Fonun skorundan kesilen toplam ceza: az yatırımcı, net çıkış, getiri anomalisi, kurucu riski, sert düşüş. */
+export const totalPenalty = (f) =>
+  ["investor", "outflow", "anomaly", "founder", "drawdown"].reduce((sum, k) => sum + (f.p?.[k] || 0), 0);
+
 export const RETURN_LABELS = { "1g": "1 Gün", "1a": "1 Ay", "2a": "2 Ay", "3a": "3 Ay", "6a": "6 Ay", "1y": "1 Yıl", "3y": "3 Yıl", "5y": "5 Yıl" };
 
 export function debounce(fn, ms = 200) {

@@ -1,4 +1,4 @@
-import { esc, num, pctCell, money, gradeBadge, searchFunds, COMPONENT_LABELS, RETURN_LABELS } from "../util.js";
+import { esc, num, pctCell, money, gradeBadge, searchFunds, COMPONENT_LABELS, RETURN_LABELS, totalPenalty } from "../util.js";
 import { lineChart, rebase } from "../chart.js";
 import { loadHoldings, overlap, stockName } from "../holdings.js";
 
@@ -45,7 +45,7 @@ export async function render(app, route, store) {
           R("Final skor", (f) => f.s, "max", (v) => num(v, 1)),
           R("Kategori", (f) => esc(f.k)),
           R("Kategori sırası", (f) => `${f.rk} / ${f.ct}`),
-          R("Toplam ceza", (f) => f.p.investor + f.p.outflow + f.p.anomaly, "min", (v) => (v ? "−" + num(v, 1) : "0")),
+          R("Toplam ceza", totalPenalty, "min", (v) => (v ? "−" + num(v, 1) : "0")),
         ])}
         ${section("Bileşenler", Object.keys(COMPONENT_LABELS).map((k) => R(COMPONENT_LABELS[k], (f) => f.b[k], "max", (v) => num(v, 1))))}
         ${section("Getiri", Object.entries(RETURN_LABELS).map(([k, l]) => R(l, (f) => f.r[k], "max", (v) => pctCell(v))))}

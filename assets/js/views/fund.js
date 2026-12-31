@@ -1,4 +1,4 @@
-import { esc, num, pct, pctCell, money, dateTR, gradeBadge, signalPill, codeChip, scoreBar, COMPONENT_LABELS, RETURN_LABELS, absText, totalPenalty } from "../util.js";
+import { esc, num, pct, pctCell, money, dateTR, gradeBadge, signalPill, codeChip, scoreBar, COMPONENT_LABELS, RETURN_LABELS, absText, totalPenalty, withSuffix } from "../util.js";
 import { lineChart, rebase } from "../chart.js";
 import { bindRows, gradeCheckNote } from "./common.js";
 import { HISTORY_ERROR } from "../portfolio.js";
@@ -140,7 +140,7 @@ export async function render(app, route, store, opts = {}) {
     kategorisinin ${num(rk.ddRel, 1)} puan üstünde (−${num(f.p.drawdown, 0)} puan ceza). Testlerde böyle fonlar sonraki yıl kategorisinin gerisinde kaldı.</div>` : ""}
 
   ${rk.conc ? `<div class="notice">ℹ <b>Yoğunlaşma notu (ceza yok):</b> son 1 ayda yatırımcı sayısı ${pct(f.ig, 1)} değişirken
-    büyüklüğün ${pct(rk.flow1m, 1)}'i kadar net para girdi; para daha az ama daha büyük yatırımcıda toplanıyor.
+    büyüklüğün ${withSuffix(pct(rk.flow1m, 1), "possessive")} kadar net para girdi; para daha az ama daha büyük yatırımcıda toplanıyor.
     Büyük bir yatırımcının çıkışı fonu zorlayabilir; ancak testlerde bu örüntü sonraki getiriyi düşürmedi, bu yüzden puan kesilmiyor.</div>` : ""}
 
   ${f.p.anomaly > 0 ? `<div class="notice warn">⚠ <b>Getiri anomalisi:</b> 1 yıllık getirisi (${pct(f.r["1y"], 1)}) kategorisinin çok üstünde,

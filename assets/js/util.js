@@ -36,6 +36,37 @@ export function addMonths(iso, n) {
   return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
 }
 
+const DIGIT_WORDS = {
+  units: ["sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"],
+  tens: ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"],
+};
+
+/** Rakamla yazılmış sayının okunuştaki son kelimesi: "7,2" → iki, "40" → kırk, "1.000" → bin, "31.12.2024" → dört. */
+function lastSpokenWord(text) {
+  const m = String(text ?? "").match(/(\d[\d.]*)(?:,(\d+))?\D*$/);
+  if (!m) return null;
+  const digits = (m[2] ?? m[1]).replace(/\D/g, "");
+  if (!+digits) return DIGIT_WORDS.units[0];
+  const zeros = digits.match(/0*$/)[0].length, last = +digits.at(-1 - zeros);
+  if (zeros < 2) return DIGIT_WORDS[zeros ? "tens" : "units"][last];
+  return zeros < 3 ? "yüz" : zeros < 6 ? "bin" : zeros < 9 ? "milyon" : "milyar";
+}
+
+/**
+ * Ekranda yazan sayıya (ya da gg.aa.yyyy tarihe) okunuşuna uygun ek takar; sayı yoksa ("—") metin aynen döner.
+ * possessive: %7,2'si, %40'ı · genitive: %6'nın · ablative: 2024'ten · locative: 2026'da · possessiveLocative: %30'unda
+ */
+export function withSuffix(text, kind) {
+  const word = lastSpokenWord(text);
+  if (!word) return text;
+  const vowel = word.match(/[aıoueiöü]/g).pop(), back = "aıou".includes(vowel);
+  const high = "aı".includes(vowel) ? "ı" : "ei".includes(vowel) ? "i" : back ? "u" : "ü";
+  const open = word.endsWith(vowel), low = back ? "a" : "e", d = /[çkşt]$/.test(word) ? "t" : "d";
+  const possessive = `${open ? "s" : ""}${high}`;
+  return `${text}'${{ possessive, genitive: `${open ? "n" : ""}${high}n`, ablative: `${d}${low}n`, locative: `${d}${low}`,
+    possessiveLocative: `${possessive}nd${low}` }[kind]}`;
+}
+
 const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 export const monthLabel = (iso) => `${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(2, 4)}`;
 

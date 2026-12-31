@@ -99,6 +99,21 @@ class FrontendJs(unittest.TestCase):
           out(seen);""")
         self.assertEqual(got, ["hata", None, "hata", "veri", True, "veri", 0, "yok"])
 
+    def test_suffix_follows_the_spoken_number(self):
+        cases = {
+            "possessive": ["7,2'si", "40'ı", "50'si", "5'i", "9'u", "6'sı", "100'ü", "0'ı", "3'ü", "20'si", "30'u", "12,02'si", "7,0'ı", "11,40'ı",
+                           "1.000'i", "250.000'i", "2.000.000'u", "+35,2%'si"],
+            "genitive": ["6'nın", "2'nin", "10'un", "1.000'in"],
+            "ablative": ["26.11.2021'den", "30.12.2022'den", "01.11.2023'ten", "31.12.2024'ten", "02.01.2025'ten", "05.11.2026'dan", "40'tan", "1.000'den"],
+            "locative": ["01.11.2022'de", "31.12.2024'te", "05.11.2026'da"],
+            "possessiveLocative": ["30'unda", "60'ında", "50'sinde", "100'ünde"],
+        }
+        for kind, want in cases.items():
+            plain = [w.split("'")[0] for w in want]
+            got = self.js(f"""import {{ withSuffix }} from "./js/util.js"; out({json.dumps(plain)}.map((x) => withSuffix(x, "{kind}")));""")
+            self.assertEqual(got, want)
+        self.assertEqual(self.js("""import { withSuffix } from "./js/util.js"; out(withSuffix("—", "ablative"));"""), "—")
+
 
 if __name__ == "__main__":
     unittest.main()

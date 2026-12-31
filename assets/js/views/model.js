@@ -1,4 +1,4 @@
-import { esc, num, pct, tone, dateTR, codeChip, gradeBadge } from "../util.js";
+import { esc, num, pct, tone, dateTR, codeChip, gradeBadge, withSuffix } from "../util.js";
 import { lineChart } from "../chart.js";
 import { startIndex, windowed, windowStats, statRow, dailyDrawdown } from "./simulation.js";
 import { portfolioSeries } from "./personal.js";
@@ -203,7 +203,7 @@ export async function render(app, _route, store) {
       <li><b>Puan:</b> vergi sonrası getiri (1Y/2Y/3Y), istikrar (12 aylık dönemlerde PPF'yi geçme oranı), Sharpe (2 yıl), azami düşüş, TEFAS Quant skoru,
         yatırımcı sayısı ve yönetim ücreti; profil ağırlıkları aşağıda. Köklü kurucuya +${num(R.bankBonus, 0)} puan.</li>
       <li><b>Vergi duyarlı geçiş:</b> sepetten çıkan fon profile hâlâ uygunsa, yerine girecek fonun beklenen getiri avantajı
-        (1 yıllık getiri farkının %${num((R.taxAware?.persist ?? 0.5) * 100, 0)}'ı, ${num(R.taxAware?.horizon ?? 1, 0)} yıl) satışta ödenecek stopajı,
+        (1 yıllık getiri farkının %${withSuffix(num((R.taxAware?.persist ?? 0.5) * 100, 0), "possessive")}, ${num(R.taxAware?.horizon ?? 1, 0)} yıl) satışta ödenecek stopajı,
         yeni payın daha yüksek stopaj oranını ve valör kaybını karşılamıyorsa fon değiştirilmez; eski fon yenisinin ağırlığıyla tutulur.
         <span class="dim">Neden: her satışta kazancın stopajı ödenir ve eski tarihli payların oranı daha düşük olabilir (30.04.2024'e kadar alınan pay %0).
         Bu kural önceki +10 süreklilik puanının yerini aldı; testte üç profilde de vergi sonrası getiri aynı ya da daha yüksek çıktı.</span></li>
@@ -218,7 +218,7 @@ export async function render(app, _route, store) {
       ${R.excludedFounders?.length ? `<li><b>Hariç tutulan kurucular:</b> ${R.excludedFounders.map((x) => `<b>${esc(x.name)}</b> (${x.funds} fon): ${esc(x.why)}`).join("; ")}.
         Bu kurucuların hiçbir fonu, notu ne olursa olsun hiçbir profile alınmaz.</li>` : ""}
       ${closed.length ? `<li><b>SPK'nın fonlarını kapattığı şirketler:</b> ${closed.map(esc).join(", ")}. Bu şirketlerin fonları hiçbir profile alınmaz; liste süresizdir.</li>` : ""}
-      ${ew ? `<li><b>Kurucu erken uyarısı:</b> köklü olmayan ve en az ${ew.min_funds} fonu olan bir şirketin fonlarının en az %${num(ew.min_share * 100, 0)}'i 1 yılda kategorisinin çok üstünde
+      ${ew ? `<li><b>Kurucu erken uyarısı:</b> köklü olmayan ve en az ${ew.min_funds} fonu olan bir şirketin fonlarının en az %${withSuffix(num(ew.min_share * 100, 0), "possessive")} 1 yılda kategorisinin çok üstünde
         getiri yazdıysa şirketin fonları ${ew.months} ay boyunca alınmaz, elde varsa satılır. ${early.length ? `Bugün kapatılanlar dışında uyarılı: ${early.map(esc).join(", ")}.` : "Bugün kapatılanlar dışında uyarılı şirket yok."}
         <span class="dim">Kural 2026 krizinden sonra yazıldı: o krizde kapanan yedi şirketin beşini önceden işaretliyor, ama boşuna uyarı da veriyor. Kanıtı zayıftır.</span></li>` : ""}
       <li><b>Kategoriye göre puan:</b> ölçülerin ağırlığı fonun kategorisine göre kaydırılır: para piyasasında Sharpe ve düşüş yerine getiri ve ücret,
@@ -326,11 +326,11 @@ export async function render(app, _route, store) {
         satılan fonun parası valör süresince boşta bekler (yaklaşık: para piyasası ${R.valor?.["Para Piyasası"] ?? 0}, borçlanma ve katılım 1,
         diğerleri ${R.valor?.["diğer"] ?? 2}, yabancı / döviz fonları ${R.valor?.["yabancı / döviz"] ?? 3} işlem günü), fiyatı ${R.lockDays ?? 5} işlem günü değişmeyen
         (işleme kapalı) fon satılamaz; her noktadaki değer "bugün hepsini satsam eline geçen" tutardır. Kıyası, test başında alınıp hiç satılmayan PPF'nin vergi sonrası değeridir.
-        ${bt.costs ? `Test boyunca ${num(bt.costs.exits, 0)} kez fon tümüyle satıldı${bt.costs.trims ? `, ${num(bt.costs.trims, 0)} kez payı azaltıldı` : ""} (portföyün %1'inden küçük ağırlık düzeltmeleri sayılmadı); ödenen stopaj başlangıç tutarının %${num(bt.costs.taxPaid, 1)}'i${bt.costs.locked ? `, ${num(bt.costs.locked, 0)} kez fon işleme kapalı olduğu için satılamadı` : ""}.` : ""}
+        ${bt.costs ? `Test boyunca ${num(bt.costs.exits, 0)} kez fon tümüyle satıldı${bt.costs.trims ? `, ${num(bt.costs.trims, 0)} kez payı azaltıldı` : ""} (portföyün %1'inden küçük ağırlık düzeltmeleri sayılmadı); ödenen stopaj başlangıç tutarının %${withSuffix(num(bt.costs.taxPaid, 1), "possessive")}${bt.costs.locked ? `, ${num(bt.costs.locked, 0)} kez fon işleme kapalı olduğu için satılamadı` : ""}.` : ""}
         ${p.taxKeeps?.length ? `Vergi duyarlı geçiş kuralı ${num(p.taxKeeps.length, 0)} kez fonu değiştirmek yerine tuttu (son: ${dateTR(p.taxKeeps[p.taxKeeps.length - 1].date)}, ${esc(p.taxKeeps[p.taxKeeps.length - 1].kept)} tutuldu, ${esc(p.taxKeeps[p.taxKeeps.length - 1].skipped)} alınmadı).` : ""}
         Vergi öncesi çizgi ve kategori kıyasları stopaj öncesidir. Her pay alış tarihindeki stopaj oranıyla vergilenir (30.04.2024'e kadar alınan pay %0);
         bu yüzden test başında alınıp tutulan PPF'nin vergi sonrası değeri, alış tarihi o dönemdeyse vergi öncesiyle aynıdır.
-        Test ${dateTR(R.testStart || bt.dates[0])}'den başlayan sabit veriyle kurulur, başlangıcı kaymaz: ilk sepet 2 yıllık geçmişle kuruldu ve ${dateTR(bt.dates[0])} tarihinde alındı; ilk dönemlerde 3 yıllık pencere henüz yokken kurallar 1 ve 2 yıllık pencerelerle uygulandı (bugünkü sepet her zaman 3 yıllık kuralla kurulur). ${p.history.length} aylık bir test, sonuçlar dikkatle okunmalı.</div>
+        Test ${withSuffix(dateTR(R.testStart || bt.dates[0]), "ablative")} başlayan sabit veriyle kurulur, başlangıcı kaymaz: ilk sepet 2 yıllık geçmişle kuruldu ve ${dateTR(bt.dates[0])} tarihinde alındı; ilk dönemlerde 3 yıllık pencere henüz yokken kurallar 1 ve 2 yıllık pencerelerle uygulandı (bugünkü sepet her zaman 3 yıllık kuralla kurulur). ${p.history.length} aylık bir test, sonuçlar dikkatle okunmalı.</div>
     </section>` : ""}
 
     ${months.length ? `<section class="card">
@@ -362,7 +362,7 @@ export async function render(app, _route, store) {
           hepsinde daha iyi sonuç verdi.</span></li>` : `
         <li><b>Oynaklık (1Y):</b> %${num(ru.vol[0] * 100, 0)} – %${num(ru.vol[1] * 100, 0)} · <b>Azami düşüş (2Y):</b> en fazla ${pct(ru.mdd * 100, 0)}
           · <b>1Y getiri tavanı:</b> %${num(ru.max1y * 100, 0)}</li>
-        <li><b>Kıyas şartı (vergi sonrası):</b> ${esc(BEAT[ru.beat] || ru.beat)}${ru.win ? `; 12 aylık dönemlerin en az %${num(ru.win * 100, 0)}'ında PPF'yi geçmiş` : ""}.</li>
+        <li><b>Kıyas şartı (vergi sonrası):</b> ${esc(BEAT[ru.beat] || ru.beat)}${ru.win ? `; 12 aylık dönemlerin en az %${withSuffix(num(ru.win * 100, 0), "possessiveLocative")} PPF'yi geçmiş` : ""}.</li>
         <li><b>Puan ağırlıkları:</b> getiri ${W.ret}, istikrar ${W.win}, Sharpe ${W.sharpe}, düşüş ${W.mdd}, TEFAS Quant skoru ${W.quant}, yatırımcı ${W.inv}, ücret ${W.fee}.</li>
         <li><b>Kategori sınırı:</b> aynı kategoriden en fazla ${ru.perCat} fon.</li>
         ${ru.trend ? `<li><b>Trend kapısı:</b> fiyatı 200 günlük ortalamasının altında olan ya da son 6 ayda PPF'nin gerisinde kalan fon alınmaz

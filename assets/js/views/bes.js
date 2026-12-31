@@ -1,4 +1,4 @@
-import { esc, num, pct, pctCell, money, dateTR, gradeBadge, scoreBar, SIGNALS, searchKey, addMonths, debounce } from "../util.js";
+import { esc, num, pct, pctCell, money, dateTR, gradeBadge, scoreBar, SIGNALS, searchKey, addMonths, withSuffix, debounce } from "../util.js";
 import { lineChart } from "../chart.js";
 import { startIndex, windowed, windowStats, statRow, dailyStats, dailyDrawdown } from "./simulation.js";
 import { loadModelReport } from "./modelreport.js";
@@ -326,9 +326,9 @@ function bindComparator(body, m, funds) {
     }
     lineChart(body.querySelector("#cmpChart"), series, { base: 100, height: 320, format: (v) => num(v, 0) });
     const r0 = real.length ? real.map((s) => s.d[0]).sort().pop() : null;
-    const late = my && start > from ? ` Seçilen dönemin başında dağılımındaki fonlar için veri olmadığından karşılaştırma ${dateTR(start)}'den başlıyor.` : "";
+    const late = my && start > from ? ` Seçilen dönemin başında dağılımındaki fonlar için veri olmadığından karşılaştırma ${withSuffix(dateTR(start), "ablative")} başlıyor.` : "";
     body.querySelector("#cmpNote").textContent = `${dateTR(start)} – ${dateTR(lastDate)} · başlangıç = 100 · senin dağılımın ${cmp.rebal === "hold" ? "al ve tut" : cmp.rebal === "12m" ? "yılda bir yeniden dengelenir" : "2 ayda bir yeniden dengelenir"}.${late}`
-      + (r0 && r0 > start ? ` BES modellerinin gerçek geçmişi ${dateTR(r0)}'de başlıyor; model çizgileri o gün senin dağılımınla aynı noktadan çizilir.` : "")
+      + (r0 && r0 > start ? ` BES modellerinin gerçek geçmişi ${withSuffix(dateTR(r0), "locative")} başlıyor; model çizgileri o gün senin dağılımınla aynı noktadan çizilir.` : "")
       + " Modeller, her dönem yalnızca o günkü veriyle kurulan sepetlerdir.";
 
     const row = (s, from2) => {
@@ -409,7 +409,7 @@ function besCards(P, keys) {
     return `<button class="profile-card tone-${BES_TONE[k] || "mid"}" data-k="${k}" aria-pressed="${k === state.bprof}">
       <span class="pc-label">${esc(p.label || k)}</span>
       <span class="pc-main">${st ? pct(st.total, 1) : "—"}</span>
-      <span class="pc-sub">geçmiş test (${p.backtest.available ? dateTR(p.backtest.dates[0]) : "—"}'den) · en büyük düşüş ${st ? pct(st.mdd, 1) : "—"}</span>
+      <span class="pc-sub">geçmiş test (${p.backtest.available ? withSuffix(dateTR(p.backtest.dates[0]), "ablative") : "—"}) · en büyük düşüş ${st ? pct(st.mdd, 1) : "—"}</span>
       <span class="pc-sub">${basketSummary(p)} · dönem başından ${pct(p.sinceEntry, 2)}</span>
     </button>`;
   }).join("");
@@ -493,13 +493,13 @@ function basketHtml(p, idp, m, bench) {
     <div class="chart" id="${idp}Chart"></div>
     <p class="chart-note dim" id="${idp}Range"></p>
     <div class="table-wrap"><table id="${idp}Stats"></table></div>
-    <div class="notice ${ppfBeat >= 0 && !(restBeat < 0) ? "good" : ""}">${dateTR(bt.dates[0])}'den bu yana ${esc(p.label)} modeli ${pct(ust.model.total, 1)} getirdi;
+    <div class="notice ${ppfBeat >= 0 && !(restBeat < 0) ? "good" : ""}">${withSuffix(dateTR(bt.dates[0]), "ablative")} bu yana ${esc(p.label)} modeli ${pct(ust.model.total, 1)} getirdi;
       PPF ortalaması (yatırım fonu) ${pct(ust.ppf?.total, 1)}, BEFAS'a açık tüm uygun fonların eşit sepeti ${pct(ust.universe?.total, 1)}, gram altın ${pct(ust.gold?.total, 1)},
       TÜFE ${pct(ust.tufe?.total, 1)}. PPF'ye göre ${ppfBeat >= 0 ? "önde" : "geride"}: ${num(Math.abs(ppfBeat), 1)} puan.${yearlyNote(bt.yearly)}
       Her dönem başında sepet yalnızca o gün bilinen verilerle kuruldu ve ertesi işlem günü alındı. PPF burada vergisiz gösteriliyor; normal hesapta para piyasası
       fonu kazancından bugün %17,5 stopaj kesilir, BES'te birikim boyunca kesilmez ve devlet katkısı eklenir. 2024–2026'daki çok yüksek faiz döneminde
       (PPF yılda %50–60) uzun vadeli fonların çoğu PPF'nin gerisinde kaldı ve trend kuralı payların çoğunu para piyasasına taşıdı; 2022–2023'te ise hisse
-      ve altın PPF'yi çok geride bıraktı. Test ${dateTR(m.rules.testStart || bt.dates[0])}'den başlayan sabit veriyle kurulur, her gün kaymaz.</div>
+      ve altın PPF'yi çok geride bıraktı. Test ${withSuffix(dateTR(m.rules.testStart || bt.dates[0]), "ablative")} başlayan sabit veriyle kurulur, her gün kaymaz.</div>
   </section>` : ""}
 
   ${months.length ? `<section class="card">
@@ -609,7 +609,7 @@ async function renderModel(body) {
     <ol class="rule-list">
       <li><b>Aday:</b> devlet katkısı, OKS ve grup fonları hariç; en az ${num(R.minHistoryDays / 252, 0)} yıl geçmiş, ≥${num(R.minAum / 1e6, 0)}m TL, ≥${num(R.minInvestors, 0)} katılımcı;
         kurulum günündeki notu ${R.okGrades.join(" / ")} ve getiri anomalisi, kuyruk riski, sıcak para ya da kurucu riski bayrağı yok.</li>
-      <li><b>PPF benzeri fon yok:</b> ${R.excludedCategories.map(esc).join(", ")} kategorileri ve 1 yıllık oynaklığı %${num(R.minVol * 100, 0)}'ın altındaki fonlar seçilmez; sepetteki para piyasası payı yalnızca trend kuralıyla gelir.</li>
+      <li><b>PPF benzeri fon yok:</b> ${R.excludedCategories.map(esc).join(", ")} kategorileri ve 1 yıllık oynaklığı %${withSuffix(num(R.minVol * 100, 0), "genitive")} altındaki fonlar seçilmez; sepetteki para piyasası payı yalnızca trend kuralıyla gelir.</li>
       <li><b>Trend kuralı:</b> seçilen fonun varlık sınıfının (profile uygun fonların eşit ağırlıklı ortalaması) son ${num((R.trendDays || 252) / 21, 0)} aylık getirisi
         BES para piyasası fonlarının ortalamasının gerisindeyse fonun payı kendi emeklilik şirketinin para piyasası fonuna geçer (<b>PPF</b>, <b>TREND</b> etiketi).
         Seçim değişmez; sınıf para piyasasını yeniden geçince pay bir sonraki kurulumda fona döner. 12 aylık trend, literatürde en çok sınanan zaman serisi

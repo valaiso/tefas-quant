@@ -76,12 +76,21 @@ class Risk(unittest.TestCase):
         p = walk(3)
         funds = make_funds(["A", *ppf], category={c: "Para Piyasası" for c in ppf})
         m, _, rf = metrics(make_panel({"A": p, **ppf}), funds)
-        self.assertAlmostEqual(rf, 0.002 * 252)
+        self.assertAlmostEqual(rf, 1.002 ** 252 - 1)   # %65,4: para piyasası fonunun kendi 1 yıllık getirisi (basit toplam: %50,4)
+        self.assertAlmostEqual(rf * 100, m.at["P0", "raw_r_1y"])
         r = pd.Series(p).pct_change().iloc[-252:]
         excess = r - 0.002
         self.assertAlmostEqual(m.at["A", "volatility"], r.std() * np.sqrt(252))
         self.assertAlmostEqual(m.at["A", "sharpe"], excess.mean() * 252 / (r.std() * np.sqrt(252)))
         self.assertAlmostEqual(m.at["A", "sortino"], excess.mean() * 252 / (excess[excess < 0].std() * np.sqrt(252)))
+
+    def test_annual_risk_free_rate_is_compounded(self):
+        # 100 -> 121: iki gün %10. Uzun seride yalnızca son 252 getiri, kısa seride yıla tamamlanmış hız
+        s = lambda *r: pd.Series([np.nan, *r]).bfill()
+        self.assertAlmostEqual(scoring.annual_risk_free(s(*[0.0] * 300, 0.10, 0.10)), 0.21)
+        self.assertAlmostEqual(scoring.annual_risk_free(s(*[0.05] * 10, *[0.0] * 251, 0.10)), 0.10)
+        self.assertAlmostEqual(scoring.annual_risk_free(s(*[0.001] * 126)), 1.001 ** 252 - 1)
+        self.assertEqual(scoring.annual_risk_free(s(0.001), const=0.35), 0.35)
 
     def test_too_few_money_market_funds_fall_back_to_the_fixed_rate(self):
         ppf = {f"P{k}": 1.002 ** np.arange(300) for k in range(4)}

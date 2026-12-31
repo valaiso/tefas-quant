@@ -72,6 +72,7 @@ INVESTOR_METRICS = {
 
 # Risksiz faiz: None ise para piyasası fonlarının günlük medyan getirisi
 # (zamanla değişen, TLREF'e yakın) kullanılır. Sabit vermek için ör. 0.40.
+# Sitede yazan yıllık oran günlük getirilerin bileşiğidir (scoring.annual_risk_free); sabit oran olduğu gibi yazılır.
 RISK_FREE_RATE = None
 RISK_FREE_FALLBACK = 0.40
 

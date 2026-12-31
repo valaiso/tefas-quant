@@ -241,9 +241,20 @@ def _trailing_return(prices: pd.DataFrame, n: int) -> pd.Series:
     return (prices.iloc[-1] / prices.iloc[-1 - n] - 1) * 100
 
 
+def annual_risk_free(rf_daily: pd.Series, const: float | None = None) -> float:
+    """Sitede gösterilen yıllık risksiz faiz: son 1 yılın günlük getirilerinin bileşiği. Fonların 1 yıllık getirisi de 252 günlük
+    getirinin bileşiğidir (_trailing_return); basit toplam yüksek faizde belirgin düşük kalır (Aralık 2026: %37 yerine %45).
+    1 yıldan kısa veride aynı hızla yıla tamamlanır; sabit faiz verildiyse (const) o sayı olduğu gibi yazılır.
+    Sharpe ve Sortino bu sayıyı değil, rf_daily'yi kullanır."""
+    r = rf_daily.iloc[1:].iloc[-TRADING_DAYS:]   # ilk günün getirisi yoktur (önceki fiyat bilinmiyor)
+    if const is not None or r.empty:
+        return float(const if const is not None else config.RISK_FREE_FALLBACK)
+    return float((1 + r).prod() ** (TRADING_DAYS / len(r)) - 1)
+
+
 def compute_metrics(panel: dict[str, pd.DataFrame], funds: pd.DataFrame,
                     light: bool = False) -> tuple[pd.DataFrame, list, float]:
-    """light=True: skorda kullanılmayan beta/alfa/bilgi oranı atlanır (backtest hızı)."""
+    """light=True: skorda kullanılmayan beta/alfa/bilgi oranı atlanır (backtest hızı). Son değer: yıllık risksiz faiz (gösterim)."""
     price = panel["price"]
     universe_last = price.index[-1]
     last_seen = price.apply(pd.Series.last_valid_index)
@@ -326,11 +337,11 @@ def compute_metrics(panel: dict[str, pd.DataFrame], funds: pd.DataFrame,
     mm_cols = category[category == "Para Piyasası"].index
     mm = rets[mm_cols]
     rf_daily = mm.median(axis=1)[mm.notna().sum(axis=1) >= 5].clip(-0.01, 0.01)
-    if config.RISK_FREE_RATE is not None or rf_daily.empty:
-        const = config.RISK_FREE_RATE if config.RISK_FREE_RATE is not None else config.RISK_FREE_FALLBACK
+    const = config.RISK_FREE_RATE if config.RISK_FREE_RATE is not None else (config.RISK_FREE_FALLBACK if rf_daily.empty else None)
+    if const is not None:
         rf_daily = pd.Series(const / TRADING_DAYS, index=rets.index)
     rf_daily = rf_daily.reindex(rets.index).ffill().bfill()
-    rf_current = float(rf_daily.iloc[-TRADING_DAYS:].mean() * TRADING_DAYS)
+    rf_annual = annual_risk_free(rf_daily, const)
 
     # ---- risk: son RISK_WINDOW_DAYS işlem günü (v2 testindeki pencere)
     w = config.RISK_WINDOW_DAYS
@@ -415,7 +426,7 @@ def compute_metrics(panel: dict[str, pd.DataFrame], funds: pd.DataFrame,
     m["history_days"] = n_obs[keep]
     m["first_date"] = first_seen[keep].dt.strftime("%Y-%m-%d")
 
-    return m, excluded, rf_current
+    return m, excluded, rf_annual
 
 
 # ================================================================== skorlar

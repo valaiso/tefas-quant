@@ -120,9 +120,9 @@ def run(panel: dict, funds: pd.DataFrame, grade: str = "A+") -> dict:
         # Canlı skorla aynı kurallar: o tarihteki kurucu riski + sıkı GÜÇLÜ AL
         risky = scoring.founder_risk(funds, m.index, excluded_then)
         founder = funds["founder"].reindex(m.index)
-        flag = founder.isin(risky) | founders.closed_flag(founder, dates[i])  # karar gününden sonrası için
-        s = scoring.score_funds(m, founder_flag=flag, prev_grades=prev_base, qualified=funds["qualified"])
-        prev_base.append(scoring.score_funds(m)["base_grade"])
+        s = scoring.score_funds(m, founder_flag=founder.isin(risky), prev_grades=prev_base, qualified=funds["qualified"],
+                                closed_flag=founders.closed_flag(founder, dates[i]))  # karar gününden sonrası için
+        prev_base.append(scoring.with_closed(scoring.score_funds(m)["base_grade"], funds, dates[i]))
         qualified = funds["qualified"].reindex(s.index).fillna(0).astype(bool)
         baskets.append({
             "signal": i,

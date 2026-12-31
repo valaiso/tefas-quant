@@ -67,7 +67,7 @@ export function render(app, _route, store) {
         <tr><th colspan="2">Kurucu riski</th></tr>
         <tr><td>Portföy şirketinin halka açık fonlarının en az %${num((c.founderRisk?.min_share ?? 0.3) * 100, 0)}'u (en az ${c.founderRisk?.min_funds ?? 3}) işleme kapalı, çökmüş ya da fiyatı durmuşsa kalan fonlarına; not en fazla İZLE</td><td class="down">−${num(c.founderRisk?.penalty ?? 10, 0)}</td></tr>
         ${closed.length ? `<tr><td>SPK'nın 17 Eylül 2026'da fonları için tasfiye kararı aldığı şirketler: ${closed.map(esc).join(", ")}.
-          Uyarı süresizdir; not en fazla İZLE, fonları model portföylere alınmaz</td><td class="down">−${num(c.founderRisk?.penalty ?? 10, 0)}</td></tr>` : ""}
+          Uyarı süresizdir; not o günden başlayarak D (UZAK DUR), fonları model portföylere alınmaz</td><td class="down">−${num(c.founderRisk?.penalty ?? 10, 0)}</td></tr>` : ""}
         ${ew ? `<tr><th colspan="2">Kurucu erken uyarısı (ceza yok)</th></tr>
         <tr><td>En az ${ew.min_funds} fonu olan ve köklü olmayan bir şirketin fonlarının en az %${num(ew.min_share * 100, 0)}'i 1 yılda kategori ortancasını hem
           ${num(ew.excess * 100, 0)} puan hem ${num(ew.spreads, 0)} yayılma (ortanca sapma) aştıysa şirket ${ew.months} ay uyarı alır. Not değişmez, fonları model portföylere alınmaz.

@@ -7,7 +7,7 @@ Uyarı (warnings): yayın sürer; sitedeki ↻ düğmesi ve dist/data/checks.jso
 Denetimler: dosyalar okunuyor mu, NaN / Infinity / boş alan, skor 0–100, not / sinyal geçerli mi, fon kodları tekil mi,
 son fiyat günü taze mi, olağan dışı günlük getiri, fon sayısı makul mü, model sepetlerinde ağırlık toplamı 100 mü,
 sepetteki fonlar sıralamada var mı, günlük ve aylık seriler sıralı mı, TÜFE eksiksiz ve güncel mi, fiyat geçmişi yeterince
-uzun ve kesintisiz mi, geçmiş testler sabit günlerinden başlıyor mu, sepetler köklü kurucu sınırlarına uyuyor mu, fonları kapatılan şirketler AL almış mı.
+uzun ve kesintisiz mi, geçmiş testler sabit günlerinden başlıyor mu, sepetler köklü kurucu sınırlarına uyuyor mu, fonları kapatılan şirketlerin notu D mi.
 """
 from __future__ import annotations
 
@@ -183,9 +183,9 @@ def validate(out: Path, max_age_days: int = 6) -> dict:
         if risky:
             errors.append(f"önerilmemesi gereken fon A / A+ almış: {', '.join(risky[:5])}")
         closed = set((meta.get("founderWarnings") or {}).get("closed") or {})
-        listed = [f["c"] for f in top if " ".join((f.get("fd") or "").split()) in closed]
+        listed = [f"{f['c']} {f.get('g')}" for f in funds if f.get("g") != "D" and " ".join((f.get("fd") or "").split()) in closed]
         if listed:
-            errors.append(f"fonları kapatılan şirketin fonu A / A+ almış: {', '.join(listed[:5])}")
+            errors.append(f"fonları kapatılan şirketin fonu D dışında not almış: {', '.join(listed[:5])}")
         hist_dir = data / "history"
         missing = [c for c in codes[:2000] if not (hist_dir / f"{c}.json").exists()]
         if missing:

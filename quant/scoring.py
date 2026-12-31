@@ -556,10 +556,12 @@ def founder_risk(funds: pd.DataFrame, scored_codes, excluded: list) -> dict:
 
 def score_funds(m: pd.DataFrame, founder_flag: pd.Series | None = None,
                 prev_grades: list[pd.Series] | None = None, qualified: pd.Series | None = None,
-                concentration: pd.DataFrame | None = None) -> pd.DataFrame:
+                concentration: pd.DataFrame | None = None, closed_flag: pd.Series | None = None) -> pd.DataFrame:
     """founder_flag: kurucu riski taşıyan fonlar (True); prev_grades: önceki ay
     sonlarının temel notları (süreklilik şartı için). İkisi de verilmezse
-    yalnızca temel (göreli) notlar üretilir."""
+    yalnızca temel (göreli) notlar üretilir.
+    closed_flag: kurucusunun fonları o gün kapatılmış olanlar (True, founders.closed_flag). Kurucu riski cezasını da alırlar ve
+    notları doğrudan D olur; puan ve sıra yalnızca cezadan etkilenir, bu yüzden öteki fonların yüzdeliği değişmez."""
     parts = []
     for _cat, g in m.groupby("category"):
         g = g.copy()
@@ -584,8 +586,9 @@ def score_funds(m: pd.DataFrame, founder_flag: pd.Series | None = None,
     ).clip(0, 100)
     # Hesaplanamayan skor (eksik veri) nötr 50 sayılır; iş çökmesin, fon listeden düşmesin
     s["score"] = s["score"].fillna(50.0)
-    flag = (founder_flag.reindex(s.index).fillna(False).astype(bool)
-            if founder_flag is not None else pd.Series(False, index=s.index))
+    as_flag = lambda x: x.reindex(s.index).fillna(False).astype(bool) if x is not None else pd.Series(False, index=s.index)
+    s["founder_closed"] = as_flag(closed_flag)
+    flag = as_flag(founder_flag) | s["founder_closed"]
     s["founder_risk"] = flag
     s["p_founder"] = np.where(flag, config.FOUNDER_RISK["penalty"], 0.0)
 
@@ -623,17 +626,21 @@ def score_funds(m: pd.DataFrame, founder_flag: pd.Series | None = None,
                                           | (s["kap_top3"].astype(float) > cc["top3"]))).fillna(False)
     if prev_grades is not None:
         apply_strong_buy(s, prev_grades)
+    s["grade"] = s["grade"].mask(s["founder_closed"], CLOSED_GRADE)
+    s["signal"] = s["signal"].mask(s["founder_closed"], GRADE_SIGNAL[CLOSED_GRADE])
     s["overall_rank"] = s["score"].rank(ascending=False, method="min").astype(int)
     return s.sort_values("score", ascending=False)
 
 
 GRADE_SIGNAL = {"A+": "GÜÇLÜ AL", "A": "AL", "B": "İZLE", "C": "ZAYIF", "D": "UZAK DUR"}
 GRADE_ORDER = ["A+", "A", "B", "C", "D"]
+CLOSED_GRADE = config.CLOSED_FOUNDER_GRADE
 
 
 def apply_strong_buy(s: pd.DataFrame, prev_grades: list[pd.Series]) -> None:
     """A+ / GÜÇLÜ AL için ek şartlar; sağlamayan üst fonlar A / AL olur.
-    Kurucu riski olan fonların notu en fazla B / İZLE olabilir. (Yerinde değiştirir.)"""
+    Kurucu riski olan fonların notu en fazla B / İZLE olabilir; fonları kapatılan kurucununki score_funds'ta D yapılır.
+    (Yerinde değiştirir.)"""
     cfg = config.STRONG_BUY
     s["sb_top"] = s["percentile"] > cfg["top_percentile"]
     s["sb_history"] = s["history_days"] >= cfg["min_history_days"]
@@ -672,10 +679,15 @@ def month_ends(index: pd.DatetimeIndex) -> list[int]:
 
 
 def base_grades_at(panel: dict, funds: pd.DataFrame, i: int) -> pd.Series:
-    """i. işlem gününde yalnızca o güne kadarki veriyle temel (göreli) notlar."""
+    """i. işlem gününde yalnızca o güne kadarki veriyle temel (göreli) notlar; o gün kurucusu kapatılmış fon D sayılır."""
     sub = {k: v.iloc[: i + 1] for k, v in panel.items() if isinstance(v, pd.DataFrame)}
     m, _, _ = compute_metrics(sub, funds, light=True)
-    return score_funds(m)["base_grade"]
+    return with_closed(score_funds(m)["base_grade"], funds, panel["price"].index[i])
+
+
+def with_closed(grades: pd.Series, funds: pd.DataFrame, day) -> pd.Series:
+    from . import founders  # founders bu modülü kullanır; döngüsel içe aktarma olmasın
+    return grades.mask(founders.closed_flag(funds["founder"].reindex(grades.index), day), CLOSED_GRADE)
 
 
 GRADE_OF = {"GÜÇLÜ AL": "A+", "AL": "A", "İZLE": "B", "ZAYIF": "C", "UZAK DUR": "D"}
@@ -739,8 +751,8 @@ def run(conn: sqlite3.Connection) -> dict:
 
     risky = founder_risk(funds, metrics.index, excluded)
     founder = funds["founder"].reindex(metrics.index)
-    flag = founder.isin(risky) | founders.closed_flag(founder, last_day)  # kapatılan şirketin uyarısı süresizdir
-    scored = score_funds(metrics, founder_flag=flag, prev_grades=prev, qualified=funds["qualified"],
+    scored = score_funds(metrics, founder_flag=founder.isin(risky), prev_grades=prev, qualified=funds["qualified"],
+                         closed_flag=founders.closed_flag(founder, last_day),  # kapatılan şirketin notu süresiz D'dir
                          concentration=kap.recent(conn, config.CONCENTRATION["max_age_days"]))
     scored = scored.join(funds[["name", "qualified", "category_src", "founder"]], how="left")
     ter = kap.load_ter(conn)  # KAP toplam gider oranı (bilgi amaçlı; skora girmez)

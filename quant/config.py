@@ -116,8 +116,10 @@ STRONG_BUY = {
 FOUNDER_RISK = {"min_share": 0.30, "min_funds": 3, "penalty": 10.0, "max_grade": "B"}
 
 # SPK'nın 17 Eylül 2026'da fonlarını tasfiye etme kararı aldığı portföy şirketleri. Yukarıdaki kural son 63 işlem gününe
-# baktığı için bu şirketlerin uyarısı Ocak 2027'de kendiliğinden silinecekti; burada süresiz tutulur. Aynı ceza ve not
-# sınırı uygulanır, fonları modellere girmez. Bir şirketi listeden çıkarmak elle verilen bir karardır.
+# baktığı için bu şirketlerin uyarısı Ocak 2027'de kendiliğinden silinecekti; burada süresiz tutulur. Aynı ceza uygulanır, fonları
+# modellere girmez ve notları karar gününden (since) başlayarak D / UZAK DUR olur: not kategori içi sıraya dayandığı için %99 değer
+# kaybetmiş bir fon bile B ya da C alabiliyordu. Bir şirketi listeden çıkarmak elle verilen bir karardır.
+CLOSED_FOUNDER_GRADE = "D"
 _CLOSED = {"since": "2026-09-17", "why": "SPK 17.09.2026'da bu şirketin fonları için tasfiye kararı aldı"}
 CLOSED_FOUNDERS = {name: _CLOSED for name in (
     "TERA PORTFÖY", "PUSULA PORTFÖY", "HEDEF PORTFÖY", "ATLAS PORTFÖY", "A1 CAPİTAL PORTFÖY", "PARDUS PORTFÖY",

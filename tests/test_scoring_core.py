@@ -1,12 +1,15 @@
 """Puanlama çekirdeği (scoring): ölçüler elle hesaplanan değerlerle, puan ve not kuralları sınır değerleriyle denetlenir."""
+import contextlib
+import io
 import sqlite3
 import unittest
+from unittest import mock
 
 import numpy as np
 import pandas as pd
 
 import tests  # noqa: F401  (yol ayarı)
-from quant import config, db, scoring
+from quant import backtest, config, db, kap, scoring
 
 
 def make_panel(prices: dict, shares: dict | None = None, investors: dict | None = None) -> dict:
@@ -315,12 +318,84 @@ class Grades(unittest.TestCase):
         self.assertEqual(self.grade(concentration=kap(top3=45.1)), "B")
         self.assertEqual(self.grade(concentration=kap(max_w=60.0, coverage=0.5)), "A+")   # rapor eksik okunmuş: karar yok
 
+    def test_closed_founder_gets_d_from_the_decision_day(self):
+        """Kapatılan kurucunun fonu D / UZAK DUR olur; puanı, sırası ve öteki fonlar kurucu cezasındakiyle aynı kalır."""
+        m = with_best()
+        capped = scoring.score_funds(m, founder_flag=pd.Series({"BEST": True, "H05": True}), prev_grades=good_months(m))
+        closed = scoring.score_funds(m, founder_flag=pd.Series({"H05": True}), closed_flag=pd.Series({"BEST": True}), prev_grades=good_months(m))
+        self.assertEqual(tuple(capped.loc["BEST", ["grade", "signal"]]), ("B", "İZLE"))
+        self.assertEqual(tuple(closed.loc["BEST", ["grade", "signal"]]), ("D", "UZAK DUR"))
+        self.assertEqual((closed.at["BEST", "founder_risk"], closed.at["BEST", "p_founder"]), (True, config.FOUNDER_RISK["penalty"]))
+        self.assertEqual(list(closed.index[closed["founder_closed"]]), ["BEST"])   # iki neden ayrı kalır
+        same = ["score", "rank", "percentile", "overall_rank", "base_grade", "p_founder", "sb_streak"]
+        pd.testing.assert_frame_equal(capped[same], closed[same])
+        rest = closed.index != "BEST"
+        pd.testing.assert_frame_equal(capped.loc[rest, ["grade", "signal"]], closed.loc[rest, ["grade", "signal"]])
+        self.assertEqual(scoring.score_funds(m, closed_flag=pd.Series({"BEST": True})).at["BEST", "grade"], "D")
+
     def test_caps_never_raise_a_grade(self):
         m = table(40)
         plain = scoring.score_funds(m, prev_grades=good_months(m))["grade"]
         s = scoring.score_funds(m, prev_grades=good_months(m), qualified=pd.Series(1, index=m.index))["grade"]
         order = scoring.GRADE_ORDER.index
         self.assertTrue(all(order(s[c]) >= max(order(plain[c]), order("B")) for c in m.index))
+
+
+class ClosedFounderOverTime(unittest.TestCase):
+    """Kapatma kararı geriye yürümez: D notu ve bozulan süreklilik yalnızca karar gününden sonradır."""
+
+    @classmethod
+    def setUpClass(cls):
+        codes = [f"F{k:02d}" for k in range(12)]
+        cls.panel = make_panel({c: walk(k, 420) for k, c in enumerate(codes)})
+        cls.funds = make_funds(codes, qualified=0, founder={"F00": "KAPANAN  PORTFÖY", "F01": "KAPANAN PORTFÖY"})
+        cls.days = cls.panel["price"].index
+        ends = [i for i in scoring.month_ends(cls.days) if i >= 300]
+        cls.i = ends[1]
+        cls.since = {"KAPANAN PORTFÖY": {"since": cls.days[cls.i].strftime("%Y-%m-%d"), "why": "deneme"}}
+
+    def grades(self):
+        got = backtest.run(self.panel, self.funds)["_baskets"]
+        return {b["signal"]: b["scores"] for b in got}
+
+    def test_backtest_and_streak(self):
+        free = self.grades()
+        with mock.patch.dict(config.CLOSED_FOUNDERS, self.since):
+            got = self.grades()
+            base = {i: scoring.base_grades_at(self.panel, self.funds, i) for i in (self.i - 1, self.i)}
+        for i, s in got.items():
+            if i < self.i:
+                pd.testing.assert_frame_equal(s, free[i])
+                continue
+            self.assertEqual(list(s.loc[["F00", "F01"], "grade"]), ["D", "D"])
+            self.assertTrue(s.loc[["F00", "F01"], "founder_risk"].all())
+        self.assertGreater(sum(i >= self.i for i in got), 1)
+        self.assertEqual(list(base[self.i][["F00", "F01"]]), ["D", "D"])
+        plain = scoring.base_grades_at(self.panel, self.funds, self.i - 1)
+        pd.testing.assert_series_equal(base[self.i - 1], plain)
+
+    def test_daily_scores(self):
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        conn.executescript(db.SCHEMA)
+        conn.executescript(kap.SCHEMA)
+        p, sh = self.panel["price"].round(6), self.panel["shares"]
+        for c in p:
+            founder = "KAPANAN PORTFÖY" if c in ("F00", "F01") else "DİĞER PORTFÖY"
+            conn.execute("INSERT INTO funds (code, name, category) VALUES (?, ?, 'Hisse Senedi')", (c, f"{founder} HİSSE FONU"))
+            conn.executemany("INSERT INTO prices VALUES (?, ?, ?, ?, ?, ?)",
+                             [(d.strftime("%Y-%m-%d"), c, a, b, 5000 + i, a * b) for i, (d, a, b) in enumerate(zip(self.days, p[c], sh[c]))])
+        with contextlib.redirect_stdout(io.StringIO()):
+            before = scoring.run(conn)["scored"]
+            with mock.patch.dict(config.CLOSED_FOUNDERS, self.since):
+                res = scoring.run(conn)
+        s = res["scored"]
+        self.assertEqual({tuple(x) for x in s.loc[["F00", "F01"], ["grade", "signal"]].to_numpy()}, {("D", "UZAK DUR")})
+        self.assertEqual(sorted(res["founder_warnings"]["closed"]), ["KAPANAN PORTFÖY"])
+        self.assertFalse(s.loc[["F00", "F01"], "sb_streak"].any())
+        self.assertFalse(before["founder_risk"].any())
+        stored = dict(conn.execute("SELECT code, signal FROM scores"))
+        self.assertEqual((stored["F00"], stored["F01"]), ("UZAK DUR", "UZAK DUR"))
 
 
 class FounderRisk(unittest.TestCase):

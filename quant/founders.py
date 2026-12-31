@@ -3,9 +3,10 @@
 İki uyarı vardır; köklü kurucular (model.BANK_FOUNDERS) ikisinden de etkilenmez.
 
 1. Kapatılan kurucular (config.CLOSED_FOUNDERS): SPK'nın fonlarını tasfiye ettiği şirketler. Uyarı süresizdir,
-   listeden elle çıkarılana kadar kalır: fon "kurucu riski" cezası alır, notu en fazla B / İZLE olur ve modellere girmez.
+   listeden elle çıkarılana kadar kalır: fon "kurucu riski" cezası alır, notu D / UZAK DUR olur ve modellere girmez.
+   (Listede olmayan ama fonlarının en az %30'u duran kurucuda not sınırı B'dir: scoring.founder_risk.)
    scoring.founder_risk yalnızca son 63 işlem gününe baktığı için aynı şirketlerin uyarısı kendiliğinden silinirdi.
-   Uyarı karar gününden önceki geçmiş testte kullanılmaz (o gün bilinmiyordu).
+   Uyarı ve not karar gününden önceki geçmiş testte kullanılmaz (o gün bilinmiyordu).
 
 2. Erken uyarı (config.FOUNDER_WARNING): bir kurucunun fonlarının belirgin bir bölümü 1 yılda kendi kategorisinin çok
    üstünde getiri yazdıysa kurucu işaretlenir ve uyarı 12 ay sürer. Yalnızca o gün bilinen fiyatlar kullanılır.

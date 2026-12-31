@@ -104,14 +104,14 @@ export async function render(app, route, store, opts = {}) {
     </div>
     <div class="fund-hero-score">${ring(f.s)}<div class="fund-grade">${gradeBadge(f)}<span>${esc(f.sig)}</span></div></div>
   </section>
-  ${!bes && absText(f, store.meta.ctx) ? `<div class="notice">⚖ <b>Mutlak bağlam:</b> ${esc(f.g)} notu fonun kategorisindeki yerini gösterir, kazancını değil.
+  ${!bes && absText(f, store.meta.ctx) ? `<div class="notice">⚖ <b>Mutlak bağlam:</b> ${closed ? "" : `${esc(f.g)} notu fonun kategorisindeki yerini gösterir, kazancını değil.`}
     ${esc(absText(f, store.meta.ctx))}</div>` : ""}
   ${bes ? "" : `<div id="gradeNote" hidden></div>`}
 
   ${f.fk ? `<div class="notice danger">⛔ <b>Kurucu riski (${esc(f.fd || "portföy şirketi")}):</b>
     ${closed ? `${esc(closed.why)}. Bu uyarı süresizdir. ` : ""}${frk || !closed ? `Bu şirketin halka açık
     ${frk?.total ?? "?"} fonundan ${frk?.problem ?? "birçoğu"} tanesi işleme kapalı, çökmüş ya da fiyatı durmuş.` : ""}
-    Aynı kurucunun işlem gören fonları da benzer riski taşıyabilir; bu fon −${num(f.p.founder, 0)} puan ceza aldı, notu en fazla İZLE olabilir${closed ? " ve model portföylere alınmaz" : ""}.</div>` : ""}
+    Aynı kurucunun işlem gören fonları da benzer riski taşıyabilir; bu fon −${num(f.p.founder, 0)} puan ceza aldı, ${closed ? "notu kategorideki sırası ne olursa olsun D / UZAK DUR olur ve model portföylere alınmaz" : "notu en fazla İZLE olabilir"}.</div>` : ""}
   ${early && !f.fk ? `<div class="notice warn">⚠ <b>Kurucu erken uyarısı (${esc(f.fd)}):</b> ${dateTR(early.date)} itibarıyla bu şirketin fonlarının
     yaklaşık %${num(early.share * 100, 0)} kadarı son 1 yılda kendi kategorisinin çok üstünde getiri yazdı. Uyarı ${dateTR(early.until)} tarihine kadar sürer.
     Fonun notunu değiştirmez; bu şirketin fonları o tarihe kadar model portföylere alınmaz.

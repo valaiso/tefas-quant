@@ -1,6 +1,9 @@
 """Yayın öncesi denetim: eksik TÜFE, kısalan geçmiş, köklü sınırı."""
 import datetime as dt
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import tests  # noqa: F401
 import validate_site as v
@@ -54,6 +57,21 @@ class Cpi(unittest.TestCase):
 
     def test_absent(self):
         self.assertTrue(v.check_cpi({"d": [], "s": {}}, "2026-12-11")[0])
+
+
+class ClosedFounder(unittest.TestCase):
+    def run_(self, grade):
+        fund = {"c": "KHA", "n": "X", "k": "Hisse Senedi", "s": 33.3, "g": grade, "sig": "İZLE", "fd": "PARDUS  PORTFÖY"}
+        meta = {"lastDataDate": dt.date.today().isoformat(), "fundCount": 1, "founderWarnings": {"closed": {"PARDUS PORTFÖY": {}}}}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "data").mkdir()
+            for name, value in (("meta", meta), ("funds", [fund])):
+                (Path(d) / "data" / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
+            return [e for e in v.validate(Path(d))["errors"] if "kapatılan" in e]
+
+    def test_only_d_is_accepted(self):
+        self.assertEqual(self.run_("D"), [])
+        self.assertIn("KHA B", self.run_("B")[0])
 
 
 class BankRule(unittest.TestCase):

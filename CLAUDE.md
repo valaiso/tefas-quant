@@ -66,6 +66,8 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 - **Site metinleri veriyle tutarlı olmalı.** `tests/test_site.py`, `index.html` menüsünü ve `app.js`'teki `VIEWS`
   nesnesini regex ile okur (`const VIEWS = {` … `\n};`, her satır `  ad: { … },`). Bu biçimi koru. Model kural metinleri
   `assets/js/views/model.js`'te; Python tarafındaki kural değişince metni de güncelle.
+- **Fonları kapatılan kurucu** (`config.CLOSED_FOUNDERS`): `since` gününden başlayarak fonlarının notu D (`scoring.score_funds`, `closed_flag`);
+  puan ve sıra değişmez. Listede olmayıp fonlarının %30'u duran kurucuda (`scoring.founder_risk`) not sınırı B'dir.
 - **Hatalı görünen fiyat bekletilir** (`hold_suspect_prices`, `config.JUMP_*`): pay adedi belirgin değişmeden bir günde iki katını aşan fiyat
   10 işlem günü hesaba girmez; eski düzeyine dönerse o günler atlanır, dönmezse gerçek sayılır. Fon kaydında `sp`, `meta.json`'da `suspects`.
 - Bağımlılıklar `requirements.txt`'te sabit (pandas, numpy, pypdfium2). Ağ çağrıları `urllib` ile yapılıyor.

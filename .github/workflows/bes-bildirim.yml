@@ -5,7 +5,8 @@ name: BES model yenileme bildirimi
 # bes_model.json'a bakar. Son yenileme yeniyse (giriş günü üzerinden 10 günden az geçtiyse) ve bildirimi daha önce
 # gitmediyse resmî yazıyı ekinde BES Yenileme Raporu PDF'iyle (sitedeki #/besrapor) e-postayla, kısa özetini telefona
 # (TEFAS Quant ana ekran uygulamasına Web Push) gönderir.
-# Her yenileme için bir kez gider (önbellekteki işaret); gönderim başarısız olursa sonraki yayında yeniden denenir.
+# Her yenileme için bir kez gider (önbellekteki işaret); hiçbiri gönderilemezse sonraki yayında yeniden denenir. E-posta gidip
+# telefon bildirimi hata verirse çalışma kırmızı biter ama işaret yine kaydedilir: e-posta ikinci kez gitmez.
 #
 # Gerekli secret'lar: MAIL_USER, MAIL_APP_PASSWORD, MAIL_TO (aylık rapor e-postasıyla ortak);
 # SUPABASE_SERVICE_ROLE_KEY ve VAPID_PRIVATE_KEY (telefon bildirimi; Analiz'in bildirim işindeki anahtarların aynısı).
@@ -72,6 +73,7 @@ jobs:
 
       - name: Bildirimleri gönder
         if: steps.mod.outputs.deneme == 'true' || (steps.son.outputs.due == 'true' && steps.isaret.outputs.cache-hit != 'true')
+        timeout-minutes: 6   # takılan bir gönderim işin süresini doldurmasın: işaret kaydedilebilmeli
         env:
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
@@ -83,8 +85,9 @@ jobs:
           pip install -q pywebpush==2.5.0
           python scripts/bes_notify.py send --site-url "${SITE_URL}" --pdf bes-rapor.pdf ${DENE}
 
+      # always(): gönderim adımı kırmızı bitse de (e-posta gitti, bildirim hata verdi) işaret kaydedilir.
       - name: Gönderildi işaretini kaydet
-        if: steps.mod.outputs.deneme != 'true' && hashFiles('bes-notified.flag') != ''
+        if: always() && steps.mod.outputs.deneme != 'true' && hashFiles('bes-notified.flag') != ''
         uses: actions/cache/save@v4
         with:
           path: bes-notified.flag

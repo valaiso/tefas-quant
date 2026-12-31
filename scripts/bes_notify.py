@@ -13,7 +13,8 @@ PERIOD_MONTHS). Yeni sepet ertesi iş gününün fiyatı gelince siteye çıkar.
   send   resmî yazıyı ekinde BES Yenileme Raporu PDF'iyle (sitedeki #/besrapor sayfası; iş akışı basar) e-postayla,
          kısa özetini telefona (TEFAS Quant ana ekran uygulamasına Web Push) gönderir. PDF yoksa ya da başka bir
          yenilemeye aitse yazı eksiz gider ve bunu söyler. En az biri giderse bes-notified.flag yazar (--test hariç);
-         iş akışı bunu önbelleğe kaydeder ve aynı yenileme için tekrar göndermez.
+         iş akışı bunu önbelleğe kaydeder ve aynı yenileme için tekrar göndermez. İşaret e-posta gider gitmez, telefon
+         bildiriminden önce yazılır: bildirimdeki bir hata e-postayı yeniden göndermez, çalışma kırmızı biter.
 
 Ortam değişkenleri (GitHub Actions secret, depoda tutulmaz):
     MAIL_USER, MAIL_APP_PASSWORD, MAIL_TO        e-posta (aylık rapor e-postasıyla ortak)
@@ -279,8 +280,15 @@ def _supabase(method: str, params: dict) -> bytes:
         return r.read()
 
 
+class PushError(RuntimeError):
+    """Bildirim denendi ama hiçbir cihaza gitmedi (abonelik listesi okunamadı, anahtar geçersiz, ağ yok)."""
+
+
 def send_push(payload: dict) -> bool:
-    """TEFAS Quant ana ekran uygulamasına abone cihazlara Web Push (Analiz'in tq_report_push.py'si ile aynı yol)."""
+    """TEFAS Quant ana ekran uygulamasına abone cihazlara Web Push (Analiz'in tq_report_push.py'si ile aynı yol).
+
+    Gönderilecek bir şey yoksa (secret ya da abone yok, aboneliklerin süresi dolmuş) False döner; denenip hiçbir cihaza
+    gidemezse PushError verir."""
     if not (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") and os.environ.get("VAPID_PRIVATE_KEY")):
         print("::warning::Telefon bildirimi gönderilmedi: SUPABASE_SERVICE_ROLE_KEY ve VAPID_PRIVATE_KEY secret'ları tanımlı olmalı")
         return False
@@ -289,31 +297,39 @@ def send_push(payload: dict) -> bool:
     try:
         rows = json.loads(_supabase("GET", {"select": "endpoint,subscription"}))
     except OSError as e:
-        print(f"::warning::Bildirim abonelikleri okunamadı: {e}")
-        return False
+        raise PushError(f"abonelikler okunamadı: {e}") from e
     subs = [r for r in rows if (r.get("subscription") or {}).get("app") == APP]
     if not subs:
         print("::warning::TEFAS Quant bildirim aboneliği yok (telefonda uygulamadan zil ile açılmalı)")
         return False
     with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as key_file:
         key_file.write(os.environ["VAPID_PRIVATE_KEY"].replace("\\n", "\n"))
-    sent = 0
+    sent, failed = 0, None
     try:
         for sub in subs:
             info = {k: v for k, v in sub["subscription"].items() if k != "app"}
             try:
                 webpush(subscription_info=info, data=json.dumps(payload, ensure_ascii=False),
-                        vapid_private_key=key_file.name, vapid_claims={"sub": VAPID_SUBJECT}, ttl=24 * 3600)
+                        vapid_private_key=key_file.name, vapid_claims={"sub": VAPID_SUBJECT}, ttl=24 * 3600, timeout=30)
                 sent += 1
             except WebPushException as error:
                 if getattr(error.response, "status_code", None) in (404, 410):
-                    _supabase("DELETE", {"endpoint": f"eq.{sub['endpoint']}"})
-                    print("süresi dolmuş abonelik silindi")
+                    try:
+                        _supabase("DELETE", {"endpoint": f"eq.{sub['endpoint']}"})
+                        print("süresi dolmuş abonelik silindi")
+                    except OSError as e:
+                        print(f"::warning::Süresi dolmuş abonelik silinemedi: {e}")
                 else:
+                    failed = error
                     print(f"::warning::Bildirim gönderilemedi: {error}")
+            except OSError as error:  # ağ hatası (requests hataları da buradan türer): öteki cihazlar denenmeye devam eder
+                failed = error
+                print(f"::warning::Bildirim gönderilemedi: {error}")
     finally:
         os.unlink(key_file.name)
     print(f"Telefon bildirimi: {sent}/{len(subs)} cihaz")
+    if failed is not None and not sent:
+        raise PushError(f"hiçbir cihaza gitmedi: {failed}") from failed
     return sent > 0
 
 
@@ -377,10 +393,20 @@ def main() -> int:
         return 0
 
     mailed = send_mail(subject, body_html, body_text, (args.pdf, pdf_name(n)) if with_pdf else None)
-    pushed = send_push(push)
-    if (mailed or pushed) and not args.test:
-        FLAG.write_text(f"{formed} e-posta={mailed} telefon={pushed}\n", encoding="utf-8")
-    return 0 if (mailed or pushed) else 1
+    pushed, push_error = False, False
+
+    def mark():
+        if (mailed or pushed) and not args.test:
+            FLAG.write_text(f"{formed} e-posta={mailed} telefon={pushed}\n", encoding="utf-8")
+
+    mark()  # e-posta gitti: bundan sonra ne olursa olsun aynı yazı ikinci kez gitmemeli
+    try:
+        pushed = send_push(push)
+    except Exception as e:  # noqa: BLE001 - beklenmeyen hata da işareti engellememeli; çalışma kırmızı biter, gizlenmez
+        push_error = True
+        print(f"::error::Telefon bildirimi gönderilemedi: {type(e).__name__}: {e}")
+    mark()
+    return 0 if (mailed or pushed) and not push_error else 1
 
 
 if __name__ == "__main__":

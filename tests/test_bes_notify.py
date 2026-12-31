@@ -175,6 +175,74 @@ class Sending(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual((Path(d) / "flag").read_text(encoding="utf-8"), "2026-12-31 e-posta=True telefon=False\n")
 
+    def test_push_crash_after_the_mail_keeps_the_flag_and_is_visible(self):
+        """E-posta gitti, bildirim beklenmeyen bir hata verdi: işaret yazılır (yazı ikinci kez gitmez), çalışma kırmızı biter."""
+        seen = []
+
+        def crash(_payload):
+            seen.append(bn.FLAG.exists())   # işaret bildirimden önce yazılmış olmalı (iş o anda kesilse bile)
+            raise ValueError("bozuk anahtar")
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bn, "FLAG", Path(d) / "flag"), \
+                mock.patch.object(bn, "send_mail", return_value=True), mock.patch.object(bn, "send_push", side_effect=crash):
+            code, out = self.run_main("send")
+            self.assertEqual((Path(d) / "flag").read_text(encoding="utf-8"), "2026-12-31 e-posta=True telefon=False\n")
+        self.assertEqual((seen, code), ([True], 1))
+        self.assertIn("::error::Telefon bildirimi gönderilemedi: ValueError: bozuk anahtar", out)
+
+    def test_push_crash_without_a_mail_is_tried_again(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bn, "FLAG", Path(d) / "flag"), \
+                mock.patch.object(bn, "send_mail", return_value=False), mock.patch.object(bn, "send_push", side_effect=KeyError("x")):
+            self.assertEqual(self.run_main("send")[0], 1)
+            self.assertFalse((Path(d) / "flag").exists())
+
+    def test_workflow_saves_the_flag_even_when_sending_fails(self):
+        wf = (Path(bn.__file__).parents[1] / ".github/workflows/bes-bildirim.yml").read_text(encoding="utf-8")
+        step = wf.split("- name: Gönderildi işaretini kaydet")[1]
+        self.assertRegex(step.strip().splitlines()[0], r"^if: always\(\) && .*hashFiles\('bes-notified\.flag'\) != ''")
+
+    def test_one_failing_device_does_not_stop_the_others(self):
+        class WebPushException(Exception):
+            response = mock.Mock(status_code=410)
+        sent = []
+
+        def webpush(subscription_info, **_kw):
+            if subscription_info["endpoint"] != "c":
+                raise {"a": ConnectionError("ağ yok"), "b": WebPushException("süresi doldu")}[subscription_info["endpoint"]]
+            sent.append("c")
+
+        rows = [{"endpoint": e, "subscription": {"app": bn.APP, "endpoint": e}} for e in "abc"]
+        supabase = lambda method, _params: bn.json.dumps(rows).encode() if method == "GET" else (_ for _ in ()).throw(OSError("silinemedi"))
+        with mock.patch.dict("sys.modules", pywebpush=mock.Mock(WebPushException=WebPushException, webpush=webpush)), \
+                mock.patch.object(bn, "_supabase", supabase), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.dict(os.environ, {"SUPABASE_SERVICE_ROLE_KEY": "x", "VAPID_PRIVATE_KEY": "y"}):
+            self.assertTrue(bn.send_push({"title": "t"}))
+        self.assertEqual(sent, ["c"])
+
+    def test_ordinary_push_failure_after_the_mail_is_visible(self):
+        """E-posta gitti, bildirim denendi ama hiçbir cihaza gitmedi: işaret yazılır, çalışma kırmızı biter. Abone yoksa hata değildir."""
+        class WebPushException(Exception):
+            def __init__(self, status):
+                super().__init__(f"HTTP {status}")
+                self.response = mock.Mock(status_code=status)
+
+        rows = [{"endpoint": e, "subscription": {"app": bn.APP, "endpoint": e}} for e in "ab"]
+        cases = {"liste okunamadı": (OSError("HTTP 401"), None, 1), "anahtar geçersiz": (rows, WebPushException(403), 1),
+                 "ağ yok": (rows, ConnectionError("ağ yok"), 1), "abone yok": ([], None, 0), "süresi dolmuş": (rows, WebPushException(410), 0)}
+        for name, (listing, push, want) in cases.items():
+            def supabase(method, _params, listing=listing):
+                if isinstance(listing, Exception):
+                    raise listing
+                return bn.json.dumps(listing).encode()
+
+            with self.subTest(name), tempfile.TemporaryDirectory() as d, mock.patch.object(bn, "FLAG", Path(d) / "flag"), \
+                    mock.patch.object(bn, "send_mail", return_value=True), mock.patch.object(bn, "_supabase", supabase), \
+                    mock.patch.dict("sys.modules", pywebpush=mock.Mock(WebPushException=WebPushException, webpush=mock.Mock(side_effect=push))):
+                code, out = self.run_main("send", env={"SUPABASE_SERVICE_ROLE_KEY": "x", "VAPID_PRIVATE_KEY": "y"})
+                self.assertEqual(code, want, out)
+                self.assertEqual("::error::" in out, bool(want))
+                self.assertTrue((Path(d) / "flag").exists())
+
     def test_test_run_leaves_no_flag(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(bn, "FLAG", Path(d) / "flag"), \
                 mock.patch.object(bn, "send_mail", return_value=True), mock.patch.object(bn, "send_push", return_value=True):

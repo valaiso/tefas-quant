@@ -113,7 +113,8 @@ SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `be
   `VAPID_PRIVATE_KEY` (Web Push; Analiz'deki anahtarın aynısı).
 - Telefon bildirimleri: abonelikler Analiz Supabase'inde `push_subscriptions` (`subscription.app == "tefas-quant"`).
   Aylık rapor bildirimlerini Analiz deposundaki `tq-report-push.yml` gönderir; BES yenileme bildirimini bu depodaki
-  `bes-bildirim.yml` gönderir. Gösterimi `sw.js` yapar (`{title, body, tag, url}`).
+  `bes-bildirim.yml` gönderir: gönderildi işareti e-postadan hemen sonra yazılır, bildirim hatası çalışmayı kırmızı bitirir ama
+  e-postayı yineletmez. Gösterimi `sw.js` yapar (`{title, body, tag, url}`).
 
 ## Sık karşılaşılan durumlar
 

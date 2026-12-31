@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: '5 yıllık veriyi baştan çek (cache yok sayılır)'
+        description: '5 yıllık veriyi yeniden çek (depo korunur, üstüne yazılır; süre yetmezse sonraki turlarda sürer)'
         type: boolean
         default: false
       yoklama:
@@ -88,17 +88,17 @@ jobs:
         run: python -m unittest discover -s tests
 
       - name: Veri deposunu geri yükle
-        id: depo
-        if: ${{ github.event.inputs.full != 'true' }}
         uses: actions/cache/restore@v4
         with:
           path: data
           key: tefas-quant-db-${{ github.run_id }}
           restore-keys: tefas-quant-db-
 
-      # Önbellek silinmişse (7 gün çalışma olmadıysa) en yeni haftalık yedekten devam edilir (backup.yml).
+      # Önbellek silinmişse (7 gün çalışma olmadıysa) ya da depo bozuksa en yeni haftalık yedekten devam edilir (backup.yml).
+      # Yedek listesi okunamazsa ya da yedekler açılamazsa iş burada durur: baştan kurulan depoda 5 yıldan eski günler olmaz,
+      # TEFAS da onları artık vermez.
       - name: Önbellek yoksa yedekten geri yükle
-        if: ${{ github.event.inputs.full != 'true' && steps.depo.outputs.cache-matched-key == '' }}
+        id: depo
         env:
           GH_TOKEN: ${{ github.token }}
           PYTHONIOENCODING: utf-8
@@ -118,6 +118,7 @@ jobs:
       # push: TEFAS bakımdaysa kod değişikliği kayıtlı son fiyatlarla yayınlanır (--stored-ok). Fiyat turlarında
       # bu seçenek yoktur: TEFAS'a ulaşılamazsa tur başarısız olur, eski fiyat yeni gibi yayınlanmaz.
       - name: Veriyi güncelle, skorla, siteyi üret
+        id: uret
         timeout-minutes: 48
         env:
           PYTHONIOENCODING: utf-8
@@ -125,8 +126,19 @@ jobs:
           EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
         run: python scripts/update.py --delay 3.0 --budget-min 20 --kap-budget-min 12 ${{ github.event_name == 'push' && '--stored-ok' || '' }} ${{ github.event.inputs.full == 'true' && '--full' || '' }}
 
+      # Sonraki turlar en son kaydedilen depodan devam eder. Üretim ya da veri denetimi başarısız olsa da depo kaydedilir (yarım
+      # kalan geçmiş doldurma kaybolmasın), ama yalnızca dosya sağlamsa ve fiyat arşivinin başı yerindeyse. Üretim adımı hiç
+      # çalışmadıysa kaydedilecek yeni bir şey yoktur.
+      - name: Depo kaydedilebilir mi?
+        id: saglam
+        if: always() && steps.uret.outcome != '' && steps.uret.outcome != 'skipped'
+        env:
+          PYTHONIOENCODING: utf-8
+          ONCEKI: ${{ steps.depo.outputs.starts }}
+        run: python scripts/backup_db.py check --db data/tefas.sqlite --before "${ONCEKI}"
+
       - name: Veri deposunu kaydet
-        if: always()
+        if: always() && steps.saglam.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: data

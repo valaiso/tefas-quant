@@ -50,6 +50,10 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
   değişince push'ta derleyip GitHub Pages'e yayınlar. Değişiklikleri dalda yap; main'e yalnızca kullanıcı isteyince.
 - **Yereldeki `data/` ve `dist/` eski olabilir.** Üretim veritabanı yalnızca Actions önbelleğinde ve herkese açık
   `veri-yedek` sürümünde (release) durur. Güncel durum için canlı siteye bak ya da `backup_db.py restore` kullan.
+- **Fiyat arşivinin başı yeniden çekilemez.** TEFAS 5 yıldan eskiyi vermiyor, `model.TEST_START` ise daha eski: o günler yalnızca depoda ve
+  yedeklerde. Eski fiyatları silen kod yazma (`--full` da silmez, üstüne yazar). Arşivi kısalmış depo önbelleğe kaydedilmez
+  (`backup_db.py check`), `--force` ile bile yedeklenmez, testin başı kayarsa yayın durur. Yedek listesi okunamazsa iş hata verir; yalnızca
+  sürüm gerçekten yoksa baştan kurulur. Hiç yedeksiz bir kurulumda (ör. fork) yayın için `TEST_START` bilerek ileri alınmalıdır.
 - **`export.build(out_dir)` çıktı klasörünü önce siler** (`shutil.rmtree`). `--out` olarak asla depo kökünü verme.
 - **Geleceğe bakış yok.** Backtest, model ve BES testleri her tarihte yalnızca o güne kadarki veriyi kullanmalı
   (point-in-time). Yeni bir kural eklerken bunun geçmişe nasıl uygulandığını açıkça düşün; sitedeki kural metinleri
@@ -120,6 +124,8 @@ SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `be
 
 - **Yerelde `validate_site.py` üç TÜFE hatası verir** (seri 2023-12-08'de başlıyor; Dengeli ve Atak 3Y kıyası eksik). `EVDS_API_KEY` yalnızca
   Actions'ta olduğu için yedek kısa seri kullanılır; kod hatası değildir. Bunların dışındaki her hata gerçektir.
+- **"Fiyat arşivi eksik / eksilmiş" hatası:** Actions önbelleğindeki `tefas-quant-db-…` kayıtlarını sil (`bes-bildirim-…` kalsın), günlük işi
+  yeniden çalıştır: depo son yedekten kurulur.
 - **Actions'ta "Veri denetimi" adımı düşerse** yeni sürüm yayınlanmaz, eski site yerinde kalır. Neden dış veri olabilir (TÜFE, TEFAS); hata metni
   yalnızca GitHub'a girişle görünür. Geçici bir sorunsa "Re-run failed jobs" yeter. Akşam turu, site o günün fiyatını zaten gösteriyorsa derlemez.
 - Bir yayın 13–48 dk sürebilir ve sıraya girer. Bittiğini canlı `index.html`'deki `v/<sha1>` yolunun değişmesinden anla.

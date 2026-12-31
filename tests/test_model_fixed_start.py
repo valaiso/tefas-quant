@@ -1,6 +1,8 @@
 """Geçmiş testlerin sabit başlangıcı: gün geçtikçe testin başı ve geçmiş sepetler kaymaz."""
+import json
 import re
 import sqlite3
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -102,6 +104,24 @@ class Validator(unittest.TestCase):
 
     def test_late_start_is_reported(self):
         self.assertIn("arşivi eksik", self.run_("2024-01-02")[0])
+
+    def test_bes_starts_after_one_year(self):
+        lag = v.MAX_TEST_LAG_MONTHS["bes_model"]
+        run = lambda first: v.check_test_start({"testStart": "2021-11-26"}, "dengeli", {"backtest": {"dates": [first]}}, lag)
+        self.assertEqual(run("2023-01-02"), [])
+        self.assertTrue(run("2023-03-01"))
+
+    def test_late_start_stops_publication(self):
+        """Hata listesine düşer (yayın durur), uyarı listesine değil."""
+        for name in ("model", "bes_model"):
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "data").mkdir()
+                doc = {"rules": {"testStart": "2021-11-26"},
+                       "profiles": {"x": {"basket": [{"c": "A", "w": 100, "bank": True}], "backtest": {"dates": ["2024-03-01", "2026-12-18"]}}}}
+                (Path(d) / "data" / f"{name}.json").write_text(json.dumps(doc), encoding="utf-8")
+                res = v.validate(Path(d))
+            self.assertTrue(any("arşivi eksik" in e for e in res["errors"]), name)
+            self.assertFalse(any("arşivi eksik" in w for w in res["warnings"]), name)
 
     def test_old_file_without_start_is_silent(self):
         self.assertEqual(self.run_("2024-01-02", start=None), [])

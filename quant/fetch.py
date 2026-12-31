@@ -21,6 +21,7 @@ TABLES = {"YAT": ("prices", "funds"), "EMK": ("bes_prices", "bes_funds")}
 
 
 CHUNK_DAYS = 28  # TEFAS tek istekte ~1 ay döndürüyor
+REFETCH = "yeniden_"  # meta anahtarı (+ fon tipi): --full sürüyor, bu günden öncesi yeniden çekilecek
 
 
 def fetch_window(conn: sqlite3.Connection, client: Tefas, start: dt.date, end: dt.date, kind: str = KIND) -> int:
@@ -269,7 +270,10 @@ def _recent(conn: sqlite3.Connection, client: Tefas, kind: str, today: dt.date, 
 
 def _backfill(conn: sqlite3.Connection, client: Tefas, kind: str, cutoff: dt.date, fallback: dt.date,
               out_of_time) -> bool:
-    """En eski kayıttan geriye, saklama penceresinin başına kadar. Süre biterse False."""
+    """En eski kayıttan geriye, saklama penceresinin başına kadar. Süre biterse False.
+
+    --full başlatılmışsa (REFETCH işareti) bugünden geriye bütün pencere yeniden çekilir; her parçada işaret geriye alınır,
+    süre yetmezse sonraki çalışma kaldığı yerden sürer. Daha eski arşiv günlerine dokunulmaz."""
     table = TABLES[kind][0]
     # TEFAS 5 yıldan eski başlangıç tarihini reddediyor; daha gerisi istenmez
     today = dt.date.today()
@@ -280,10 +284,14 @@ def _backfill(conn: sqlite3.Connection, client: Tefas, kind: str, cutoff: dt.dat
     cutoff = max(cutoff, tefas_floor)
     lo = conn.execute(f"SELECT MIN(date) FROM {table}").fetchone()[0]
     oldest = dt.date.fromisoformat(lo) if lo else fallback
-    if oldest <= cutoff + dt.timedelta(days=7):
+    refetch = meta_get(conn, REFETCH + kind)
+    upto = dt.date.fromisoformat(refetch) if refetch else oldest
+    if upto <= cutoff + dt.timedelta(days=7):
         print(f"[geçmiş {kind}] saklama penceresi tamam", flush=True)
+        if refetch:
+            meta_set(conn, REFETCH + kind, "")
         return True
-    for s, e in _windows(cutoff, oldest - dt.timedelta(days=1), newest_first=True):
+    for s, e in _windows(cutoff, upto - dt.timedelta(days=1), newest_first=True):
         if out_of_time():
             print(f"[geçmiş {kind}] süre bütçesi doldu; {e} öncesi sonraki çalışmada", flush=True)
             return False
@@ -293,7 +301,11 @@ def _backfill(conn: sqlite3.Connection, client: Tefas, kind: str, cutoff: dt.dat
             # Geçmiş eksikliği siteyi durdurmasın: güncel veriyle yayınla, sonra devam et.
             print(f"[geçmiş {kind}] {s} -> {e} alınamadı ({exc}); sonraki çalışmada devam", flush=True)
             return False
+        if refetch:
+            meta_set(conn, REFETCH + kind, s.isoformat())
         print(f"[geçmiş {kind}] {s} -> {e}: {n} kayıt", flush=True)
+    if refetch:
+        meta_set(conn, REFETCH + kind, "")
     return True
 
 
@@ -306,6 +318,9 @@ def update(conn: sqlite3.Connection, delay: float = 3.0, full: bool = False,
     süre dolunca durur; site yine de güncel fiyatla yayınlanır, kalan geçmiş
     sonraki çalışmalarda tamamlanır.
 
+    full: TEFAS'ın verdiği son 5 yıl yeniden çekilip var olan kayıtların üstüne yazılır. Önce silinmez: TEFAS 5 yıldan eski
+    günleri vermediği için silinen arşiv (geçmiş testlerin başı) bir daha bulunamaz, yarım kalan çekimde de delik oluşurdu.
+
     stored_ok: TEFAS'a ulaşılamazsa (bakım, kesinti) hata yerine False döner ve site
     kayıtlı son fiyatlarla üretilir. Yalnızca kod değişikliği yayınlanırken kullanılır;
     fiyat turlarında verilmez, yoksa eski fiyat yeni gibi yayınlanır. Depo boşsa hata yükselir.
@@ -316,9 +331,9 @@ def update(conn: sqlite3.Connection, delay: float = 3.0, full: bool = False,
     today = dt.date.today()
     cutoff = today - dt.timedelta(days=config.HISTORY_YEARS * 365 + config.RETENTION_BUFFER_DAYS)
     if full:
-        conn.execute("DELETE FROM prices")
-        conn.execute("DELETE FROM bes_prices")
-        conn.commit()
+        for kind, (table, _) in TABLES.items():
+            if conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():   # boş depoda olağan geçmiş doldurma yeter
+                meta_set(conn, REFETCH + kind, today.isoformat())
     client = Tefas(delay=delay)
 
     # 1) Güncel günler. Her pencere tek seferde yazıldığı için kesintide yarım gün kalmaz.
@@ -326,7 +341,7 @@ def update(conn: sqlite3.Connection, delay: float = 3.0, full: bool = False,
     try:
         recent = _recent(conn, client, KIND, today, cutoff)
     except UNAVAILABLE as exc:
-        if not (stored_ok and last):
+        if full or not (stored_ok and last):
             raise
         last = conn.execute(f"SELECT MAX(date) FROM {TABLES[KIND][0]}").fetchone()[0]
         print(f"::warning::TEFAS'a ulaşılamadı ({exc}); site kayıtlı son fiyatlarla ({last}) üretiliyor.", flush=True)

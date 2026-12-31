@@ -26,6 +26,49 @@ class FakeTefas:
         yield {"date": end.isoformat(), "code": f"{kind}1", "price": 2.0, "name": kind, "shares": 1, "investors": 1, "size": 1}
 
 
+class FullRefresh(unittest.TestCase):
+    """--full: TEFAS'ın verdiği 5 yıl üstüne yazılır; daha eski arşiv ve henüz sırası gelmeyen günler yerinde kalır."""
+
+    def test_archive_is_kept_and_an_interrupted_refresh_continues(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        conn = open_db(Path(folder.name) / "tefas.sqlite")
+        self.addCleanup(conn.close)
+        old, middle = "2015-01-05", (TODAY - dt.timedelta(days=1000)).isoformat()
+        for d in (old, middle, (TODAY - dt.timedelta(days=2)).isoformat()):
+            conn.execute("INSERT INTO prices (date, code, price) VALUES (?, 'YAT1', 1.5)", (d,))
+        conn.commit()
+
+        class Client(FakeTefas):
+            stop_at = TODAY - dt.timedelta(days=600)
+
+            def prices(self, kind, start, end):
+                if self.stop_at and start < self.stop_at:
+                    raise tefas.TefasError("süre doldu")
+                self.calls.append((kind, start, end))
+                for d in (start, *((dt.date.fromisoformat(middle),) if start <= dt.date.fromisoformat(middle) <= end else ())):
+                    yield {"date": d.isoformat(), "code": f"{kind}1", "price": 2.0, "name": kind, "shares": 1, "investors": 1, "size": 1}
+
+        def update(client, **options):
+            with mock.patch.object(fetch, "Tefas", return_value=client), mock.patch("builtins.print"), \
+                    mock.patch.object(fetch, "sync_categories"), mock.patch.object(fetch, "sync_fvt"):
+                fetch.update(conn, **options)
+            return [c for c in client.calls if c[0] == "YAT"]
+
+        price = lambda d: conn.execute("SELECT price FROM prices WHERE date = ?", (d,)).fetchone()[0]
+        first = update(Client(), full=True)
+        self.assertEqual((price(old), price(middle)), (1.5, 1.5))      # yarıda kaldı: eski kayıtlar duruyor
+        second = Client()
+        second.stop_at = None
+        rest = update(second)                                           # olağan günlük çalışma kaldığı yerden sürer
+        self.assertEqual((price(old), price(middle)), (1.5, 2.0))
+        self.assertLess(max(e for _k, _s, e in rest[1:]), min(s for _k, s, _e in first))
+        self.assertEqual(conn.execute("SELECT MIN(date) FROM prices").fetchone()[0], old)
+        third = Client()
+        third.stop_at = None
+        self.assertEqual(len(update(third)), 1)                         # bitti: yalnızca güncel günler çekilir
+
+
 class Outage(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -69,7 +112,7 @@ class Outage(unittest.TestCase):
             self.update(FakeTefas(down=("YAT",)), stored_ok=True)
 
     def test_full_refresh_never_falls_back(self):
-        # --full eski fiyatları sildiği için yarım depoyla yayın yapılmamalı
+        # --full bilerek istenir: TEFAS'a ulaşılamıyorsa "çekildi" sanılmasın diye hata verir
         self.store(3)
         with self.assertRaises(tefas.TefasError):
             self.update(FakeTefas(fail_from=TODAY - dt.timedelta(days=60)), full=True, stored_ok=True)

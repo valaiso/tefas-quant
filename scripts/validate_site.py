@@ -7,7 +7,7 @@ Uyarı (warnings): yayın sürer; sitedeki ↻ düğmesi ve dist/data/checks.jso
 Denetimler: dosyalar okunuyor mu, NaN / Infinity / boş alan, skor 0–100, not / sinyal geçerli mi, fon kodları tekil mi,
 son fiyat günü taze mi, olağan dışı günlük getiri, fon sayısı makul mü, model sepetlerinde ağırlık toplamı 100 mü,
 sepetteki fonlar sıralamada var mı, günlük ve aylık seriler sıralı mı, TÜFE eksiksiz ve güncel mi, fiyat geçmişi yeterince
-uzun ve kesintisiz mi, sepetler köklü kurucu sınırlarına uyuyor mu, fonları kapatılan şirketler AL almış mı.
+uzun ve kesintisiz mi, geçmiş testler sabit günlerinden başlıyor mu, sepetler köklü kurucu sınırlarına uyuyor mu, fonları kapatılan şirketler AL almış mı.
 """
 from __future__ import annotations
 
@@ -110,15 +110,18 @@ def check_bank_rule(key: str, p: dict) -> list[str]:
     return out
 
 
-MAX_TEST_LAG_MONTHS = 25   # sabit başlangıç günü → 2 yıllık ilk geçmiş → ilk alış (Kasım 2021 → Aralık 2023)
+# Sabit başlangıç gününden ilk alışa: fon modelleri 2 yıllık ilk geçmişle (Kasım 2021 → Aralık 2023), BES modelleri 1 yıllık ilk
+# geçmiş ve çift ay kurulumuyla (Kasım 2021 → Ocak 2023)
+MAX_TEST_LAG_MONTHS = {"model": 25, "bes_model": 14}
 
 
-def check_test_start(rules: dict, key: str, p: dict) -> list[str]:
-    """Fiyat arşivinin eski ucu kaybolursa (önbellek, tam yeniden çekim) test sessizce daha geç başlar."""
+def check_test_start(rules: dict, key: str, p: dict, max_lag: int = MAX_TEST_LAG_MONTHS["model"]) -> list[str]:
+    """Fiyat arşivinin eski ucu kaybolursa test sessizce daha geç başlar ve yayımlanmış geçmiş değişir: yayın durur."""
     start, days = (rules or {}).get("testStart"), (p.get("backtest") or {}).get("dates") or []
-    if not start or not days or _months(start[:7], days[0][:7]) <= MAX_TEST_LAG_MONTHS:
+    if not start or not days or _months(start[:7], days[0][:7]) <= max_lag:
         return []
-    return [f"{key}: geçmiş test {days[0]} gününde başlıyor; {start} başlangıçlı fiyat arşivi eksik olabilir"]
+    return [f"{key}: geçmiş test {days[0]} gününde başlıyor; {start} başlangıçlı fiyat arşivi eksik. TEFAS o günleri artık vermiyor: "
+            "depo yedekten geri yüklenmeli (scripts/backup_db.py), hiçbir yedekte yoksa model.TEST_START bilerek ileri alınmalı"]
 
 
 def _sorted_dates(dates) -> bool:
@@ -215,7 +218,7 @@ def validate(out: Path, max_age_days: int = 6) -> dict:
                 if gone:
                     warnings.append(f"{label} {pk}: sıralamada olmayan fon {', '.join(gone)}")
                 errors += [f"{label} {x}" for x in check_bank_rule(pk, p)]
-                warnings += [f"{label} {x}" for x in check_test_start(m.get("rules"), pk, p)]
+            errors += [f"{label} {x}" for x in check_test_start(m.get("rules"), pk, p, MAX_TEST_LAG_MONTHS[key])]
             bt = p.get("backtest") or {}
             # TÜFE (hepsi ya da bir dönemi) eksikse Atak'ın "enflasyonu geçmiş" şartı sessizce gevşer, sepet değişir
             if key == "model" and pk != "guvenli":

@@ -1,24 +1,34 @@
-// Portföy karşılaştırma yardımcıları (BES sekmesi ve Değer sekmesi ortak kullanır)
-const histCache = new Map();
-let benchCache = null;
+// Fiyat geçmişi ve kıyas dosyaları (fon, karşılaştırma ve BES sayfaları) ile sepet hesabı yardımcıları
+const jsonCache = new Map();
 
-/** Yatırım fonu (data/history) ya da BES fonu (data/bes_history) haftalık fiyatı. */
-export async function fundHistory(code, kind = "fon") {
-  const dir = kind === "bes" ? "bes_history" : "history";
-  const key = `${dir}/${code}`;
-  if (!histCache.has(key)) {
-    histCache.set(key, fetch(`data/${dir}/${encodeURIComponent(code)}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+/** Dosyayı bir kez indirir. Dosya yoksa null; ağ ya da sunucu hatasında hata verir ve saklanmaz, sonraki istek yeniden dener. */
+function cachedJson(path) {
+  if (!jsonCache.has(path)) {
+    const p = fetch(path).then((r) => {
+      if (r.ok) return r.json();
+      if (r.status === 404) return null;
+      throw new Error(`${path}: ${r.status}`);
+    });
+    jsonCache.set(path, p);
+    p.catch(() => jsonCache.delete(path));
   }
-  return histCache.get(key);
+  return jsonCache.get(path);
+}
+
+export const HISTORY_ERROR = "Fiyat geçmişi yüklenemedi. Bağlantını kontrol edip sayfayı yeniden aç.";
+
+/** Yatırım fonu (data/history) ya da BES fonu (data/bes_history) haftalık fiyatı; yüklenemezse hata verir, çağıran yakalar. */
+export async function fundHistory(code, kind = "fon") {
+  return cachedJson(`data/${kind === "bes" ? "bes_history" : "history"}/${encodeURIComponent(code)}.json`);
 }
 
 export async function besHistory(code) {
   return fundHistory(code, "bes");
 }
 
+/** Kıyas serileri; yüklenemezse null (grafikler kıyassız çizilir), sonraki istek yeniden dener. */
 export async function benchData() {
-  if (!benchCache) benchCache = fetch("data/benchmarks.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  return benchCache;
+  return cachedJson("data/benchmarks.json").catch(() => null);
 }
 
 /** Haftalık fiyatlardan sabit hedef ağırlıklı sepet; rebalWeeks=0 ise al-tut. */

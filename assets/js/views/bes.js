@@ -2,7 +2,7 @@ import { esc, num, pct, pctCell, money, dateTR, gradeBadge, scoreBar, SIGNALS, s
 import { lineChart } from "../chart.js";
 import { startIndex, windowed, windowStats, statRow, dailyStats, dailyDrawdown } from "./simulation.js";
 import { loadModelReport } from "./modelreport.js";
-import { besHistory, benchData, basketSeries, rebaseFrom, weeklyStats } from "../portfolio.js";
+import { besHistory, benchData, HISTORY_ERROR, basketSeries, rebaseFrom, weeklyStats } from "../portfolio.js";
 import * as fund from "./fund.js";
 import { bindSort, showSort } from "./common.js";
 
@@ -64,11 +64,11 @@ let cacheCats = null;
 
 /** Fon detay sayfası (fund.js) için BES verisiyle kurulmuş store. */
 async function besStore(main) {
-  if (!cacheCats) cacheCats = await get("data/bes_categories.json").catch(() => ({}));
+  if (!cacheCats) cacheCats = await get("data/bes_categories.json").catch(() => null);
   const { meta, funds } = cacheFunds;
   return {
     meta: { ...main.meta, ...meta, config: main.meta.config },
-    funds, byCode: new Map(funds.map((f) => [f.c, f])), categories: cacheCats,
+    funds, byCode: new Map(funds.map((f) => [f.c, f])), categories: cacheCats || {},
     history: (c) => besHistory(c), benchmarks: () => main.benchmarks(),
   };
 }
@@ -284,7 +284,16 @@ function bindComparator(body, m, funds) {
     const mine = {};
     cmp.rows.forEach((r) => { const c = searchKey(r.c); if (byCode.has(c) && +r.w > 0) mine[c] = (mine[c] || 0) + +r.w; });
     const codes = Object.keys(mine);
-    const hists = Object.fromEntries(await Promise.all(codes.map(async (c) => [c, await besHistory(c)])));
+    let hists;
+    try {
+      hists = Object.fromEntries(await Promise.all(codes.map(async (c) => [c, await besHistory(c)])));
+    } catch {
+      // Eksik fonla çizmek dağılımı yanlış gösterirdi
+      body.querySelector("#cmpChart").innerHTML = `<div class="empty">${HISTORY_ERROR}</div>`;
+      body.querySelector("#cmpNote").textContent = "";
+      body.querySelector("#cmpStats").innerHTML = "";
+      return;
+    }
     const bench = await benchData();
     const models = PROFILE_KEYS.map((k) => m.profiles?.[k]).filter((q) => q?.backtest?.available && q.backtest.daily?.dates?.length);
     const lastDate = [...Object.values(hists).filter(Boolean).map((h) => h.d[h.d.length - 1]), ...models.map((q) => q.backtest.daily.dates.at(-1))].sort().pop();

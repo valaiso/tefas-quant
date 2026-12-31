@@ -82,6 +82,23 @@ class FrontendJs(unittest.TestCase):
         # 30 Kasım'ın kapanışı 27 Kasım'ınkidir; sonradan başlayan seri ilk değerinden ölçülür; dönemde değer yoksa boş
         self.assertEqual(got, [32, 20, 10, None, None])
 
+    def test_failed_download_is_not_kept(self):
+        got = self.js("""import { fundHistory, benchData } from "./js/portfolio.js";
+          let mode = "ağ", calls = 0;
+          globalThis.fetch = async () => {
+            calls += 1;
+            if (mode === "ağ") throw new TypeError("Failed to fetch");
+            return { ok: mode === 200, status: mode, json: async () => ({ d: ["2026-12-31"], p: [1] }) };
+          };
+          const tryIt = (code, kind) => fundHistory(code, kind).then((h) => (h ? "veri" : "yok"), () => "hata");
+          const seen = [await tryIt("TI2"), await benchData()];
+          mode = 503; seen.push(await tryIt("TI2"));
+          mode = 200; seen.push(await tryIt("TI2"), Boolean(await benchData()));
+          const before = calls; seen.push(await tryIt("TI2"), calls - before);
+          mode = 404; seen.push(await tryIt("YOK", "bes"));
+          out(seen);""")
+        self.assertEqual(got, ["hata", None, "hata", "veri", True, "veri", 0, "yok"])
+
 
 if __name__ == "__main__":
     unittest.main()

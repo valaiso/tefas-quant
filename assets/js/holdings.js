@@ -5,7 +5,7 @@ let cache = null;
 export function loadHoldings() {
   if (!cache) {
     cache = fetch(`data/holdings.json?v=${Date.now().toString(36).slice(0, -3)}`)
-      .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((r) => (r.ok ? r.json() : null)).catch(() => { cache = null; return null; })  // hata saklanmaz, sonraki açılış yeniden dener
       .then((H) => {
         if (!H) return null;
         H.byKey = new Map(H.s.map(([key], i) => [key, i]));

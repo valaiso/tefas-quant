@@ -16,7 +16,9 @@ async function load() {
     const v = Date.now().toString(36).slice(0, -3);
     const get = (p) => fetch(`${p}?v=${v}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const [bt, ch] = await Promise.all([get("data/backtest.json"), get("data/changes.json")]);
-    cache = { p: bt?.persistence || null, ch: ch || { weeks: [] } };
+    const data = { p: bt?.persistence || null, ch: ch || { weeks: [] } };
+    if (!bt || !ch) return data;  // yüklenemeyen dosya saklanmaz, sonraki açılış yeniden dener
+    cache = data;
   }
   return cache;
 }

@@ -2,6 +2,7 @@
 import { esc, dateTR, toast, searchKey } from "./util.js";
 import { initPush } from "./push.js";
 import { applyTheme, toggleMode } from "./theme.js";
+import { fundHistory, benchData } from "./portfolio.js";
 import * as overview from "./views/overview.js";
 import * as ranking from "./views/ranking.js";
 import * as fund from "./views/fund.js";
@@ -42,24 +43,14 @@ const VIEWS = {
 };
 
 const app = document.getElementById("app");
-const historyCache = new Map();
 
 export const store = {
   meta: null,
   funds: [],
   byCode: new Map(),
   categories: {},
-  _bench: null,
-  async benchmarks() {
-    if (!this._bench) this._bench = fetch("data/benchmarks.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    return this._bench;
-  },
-  async history(code) {
-    if (!historyCache.has(code)) {
-      historyCache.set(code, fetch(`data/history/${encodeURIComponent(code)}.json`).then((r) => (r.ok ? r.json() : null)));
-    }
-    return historyCache.get(code);
-  },
+  benchmarks: benchData,
+  history: (code) => fundHistory(code),
 };
 
 async function load() {

@@ -1,6 +1,7 @@
 import { esc, num, pct, pctCell, money, dateTR, gradeBadge, signalPill, codeChip, scoreBar, COMPONENT_LABELS, RETURN_LABELS, absText, totalPenalty } from "../util.js";
 import { lineChart, rebase } from "../chart.js";
 import { bindRows, gradeCheckNote } from "./common.js";
+import { HISTORY_ERROR } from "../portfolio.js";
 import { loadHoldings, similar, stockName, stockKey } from "../holdings.js";
 
 const PERIODS = [
@@ -223,12 +224,12 @@ export async function render(app, route, store, opts = {}) {
   });
   if (!bes) holdingsCard(app.querySelector("#holdCard"), f, store);
 
-  const [hist, bench] = await Promise.all([store.history(f.c), store.benchmarks()]);
+  const [hist, bench] = await Promise.all([store.history(f.c).catch(() => undefined), store.benchmarks()]);
   const cat = store.categories[f.k];
   const BENCH = [["tufe", "TÜFE", "var(--c2)"], ["usd", "Dolar/TL", "var(--c4)"]];
   const chartEl = app.querySelector("#priceChart");
   const draw = (key) => {
-    if (!hist) { chartEl.innerHTML = `<div class="empty">Fiyat geçmişi yok</div>`; return; }
+    if (!hist) { chartEl.innerHTML = `<div class="empty">${hist === undefined ? HISTORY_ERROR : "Fiyat geçmişi yok"}</div>`; return; }
     const days = PERIODS.find((p) => p.key === key).days;
     const from = new Date(Date.parse(store.meta.lastDataDate) - days * 86400000).toISOString().slice(0, 10);
     const fund = rebase(hist.d, hist.p, from);

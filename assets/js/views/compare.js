@@ -1,5 +1,6 @@
 import { esc, num, pctCell, money, gradeBadge, searchFunds, searchKey, COMPONENT_LABELS, RETURN_LABELS, totalPenalty } from "../util.js";
 import { lineChart, rebase } from "../chart.js";
+import { HISTORY_ERROR } from "../portfolio.js";
 import { loadHoldings, overlap, stockName } from "../holdings.js";
 
 const MAX = 5;
@@ -35,6 +36,7 @@ export async function render(app, route, store) {
   <section class="card">
     <div class="card-head"><h2>Fiyat performansı</h2><span class="sub">Haftalık kapanış, ortak başlangıç = 100</span></div>
     <div class="chart" id="cmpChart"><div class="loading"><div class="spinner"></div></div></div>
+    <p class="chart-note dim" id="cmpMissing" hidden></p>
   </section>
   <section class="card">
     <div class="table-wrap"><table class="compare">
@@ -91,7 +93,17 @@ export async function render(app, route, store) {
 
   if (funds.length >= 2) overlapCard(app.querySelector("#cmpOverlap"), funds);
   if (funds.length >= 2) {
-    const hists = await Promise.all(funds.map((f) => store.history(f.c)));
+    const hists = await Promise.all(funds.map((f) => store.history(f.c).catch(() => undefined)));
+    const failed = funds.filter((f, i) => hists[i] === undefined).map((f) => f.c);
+    if (failed.length === funds.length) {
+      app.querySelector("#cmpChart").innerHTML = `<div class="empty">${HISTORY_ERROR}</div>`;
+      return;
+    }
+    if (failed.length) {
+      const note = app.querySelector("#cmpMissing");
+      note.textContent = `Grafikte eksik: ${failed.join(", ")}. ${HISTORY_ERROR}`;
+      note.hidden = false;
+    }
     const from = new Date(Date.parse(store.meta.lastDataDate) - 365 * 86400000).toISOString().slice(0, 10);
     const start = hists.filter(Boolean).map((h) => h.d.find((d) => d >= from) || h.d[0]).sort().pop();
     lineChart(app.querySelector("#cmpChart"),

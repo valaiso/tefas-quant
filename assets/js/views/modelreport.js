@@ -23,7 +23,7 @@ let CPI_KNOWN = null;
 const cpiEst = (monthKey) => Boolean(CPI_KNOWN && monthKey > CPI_KNOWN);
 const CPI_NOTE = "TÜFE*: tahmini, son açıklanan aylık enflasyon oranıyla hesaplandı; gerçek rakam ertesi ayın 3'ünde gelir ve yerine geçer.";
 const load = () => (cache ||= fetch(`data/model_report.json?v=${Date.now().toString(36).slice(0, -3)}`)
-  .then((r) => (r.ok ? r.json() : null)).then((d) => { CPI_KNOWN = d?.cpiKnownTo || null; return d; }).catch(() => null));
+  .then((r) => (r.ok ? r.json() : null)).then((d) => { CPI_KNOWN = d?.cpiKnownTo || null; return d; }).catch(() => { cache = null; return null; }));
 
 /** Seviye serisinden aylık satırlar: her nokta bir ayın ilk işlem günü; son nokta ay içindeyse kısmi ay. */
 function months(m) {

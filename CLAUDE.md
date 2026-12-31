@@ -85,6 +85,8 @@ SQLite şeması `quant/db.py`'de (`prices`, `funds`, `scores`, `bes_prices`, `be
   (`#/görünüm/arg?param`), global `store` (meta, funds, byCode, categories, `history(code)`, `benchmarks()`).
 - Her görünüm `assets/js/views/*.js` içinde `render(el, route, store)` dışa aktarır.
   - Yalnızca kendisine verilen `el`'e yazar (her render'a yeni bir kap verilir).
+  - `store.history(code)` ağ hatasında hata verir (saklanmaz, sonraki açılış yeniden dener): görünüm yakalar, sayfayı bırakıp yalnızca
+    grafik alanına kısa mesaj yazar (`portfolio.js` → `HISTORY_ERROR`). `store.benchmarks()` hatada null döner.
   - `await` sonrasında `el.isConnected` false ise kullanıcı başka sayfaya geçmiştir: global bir şeye (başlık vb.) dokunmadan dön.
 - Grafikler kendi SVG kodu (`assets/js/chart.js`); harici grafik kütüphanesi yok.
 - Önbellek kırma: `export._version_assets` JS/CSS'i `dist/v/<sha1>/assets/` altına kopyalar ve `index.html`'i yeniden yazar.

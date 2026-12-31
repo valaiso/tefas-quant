@@ -44,6 +44,7 @@ function portfolioState() {
       try { ({ state: full, book } = PB.withBonds(ps.state, await analiz(), istanbulToday())); } catch (err) {
         console.warn("Tahviller hesaplanamadı", err);
         bondError = true;
+        statePromise = null;  // sayfa yeniden açılınca bir daha denenir
       }
     }
     const { state, frozen } = PR.excludeFrozen(full);
@@ -64,6 +65,7 @@ function readState() {
       }
     } catch (err) {
       console.warn("Analiz hesabı okunamadı", err);
+      statePromise = null;  // sayfa yeniden açılınca bir daha denenir
     }
     return local ? { state: local, source: "tarayıcı" } : null;
   })());
@@ -91,7 +93,7 @@ function analiz() {
         cpiKnownTo = c.knownTo;
       }
       return { cal, bench, cpiKnownTo, meta: new Map(funds.map((f) => [f.code, f])) };
-    }));
+    }).catch((err) => { analizPromise = null; throw err; }));  // hata saklanmaz, sonraki açılış yeniden dener
 }
 /** Takvimde verilen güne kadarki son indeks. */
 function idxOn(cal, iso) {

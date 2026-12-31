@@ -216,7 +216,7 @@ export async function render(app, _route, store) {
         <span class="dim">Para piyasası fonları birbirine çok benzer getirir; 5 fona yaymak getiriyi sulandırır, riski azaltmaz.</span> <span class="dim">Neden: Ekim 2026'da Pardus Portföy'ün para piyasası fonu dahil fonları
         tek seferde ~%99 değer kaybetti; kuruluş günü fon temiz görünüyordu.</span></li>
       ${R.excludedFounders?.length ? `<li><b>Hariç tutulan kurucular:</b> ${R.excludedFounders.map((x) => `<b>${esc(x.name)}</b> (${x.funds} fon): ${esc(x.why)}`).join("; ")}.
-        Bu kurucuların hiçbir fonu, notu ne olursa olsun hiçbir profile alınmaz.</li>` : ""}
+        Bu kurucuların hiçbir fonu, notu ne olursa olsun hiçbir profile alınmaz. Kural ${R.excludedFounders.map((x) => dateTR(x.since)).join(", ")} tarihinde yazıldı; daha önce kurulan geçmiş sepetlere uygulanmaz.</li>` : ""}
       ${closed.length ? `<li><b>SPK'nın fonlarını kapattığı şirketler:</b> ${closed.map(esc).join(", ")}. Bu şirketlerin fonları hiçbir profile alınmaz; liste süresizdir.</li>` : ""}
       ${ew ? `<li><b>Kurucu erken uyarısı:</b> köklü olmayan ve en az ${ew.min_funds} fonu olan bir şirketin fonlarının en az %${withSuffix(num(ew.min_share * 100, 0), "possessive")} 1 yılda kategorisinin çok üstünde
         getiri yazdıysa şirketin fonları ${ew.months} ay boyunca alınmaz, elde varsa satılır. ${early.length ? `Bugün kapatılanlar dışında uyarılı: ${early.map(esc).join(", ")}.` : "Bugün kapatılanlar dışında uyarılı şirket yok."}

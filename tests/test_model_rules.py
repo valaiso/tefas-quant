@@ -1,5 +1,6 @@
 """Model seçim kuralları: köklü kurucu sınırı, enflasyon şartı, eldeki fonu tutma, yayımlanmış sepetten devam."""
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
@@ -121,6 +122,31 @@ class Keep(unittest.TestCase):
 
     def test_real_risk_always_sells(self):
         self.assertFalse(self.get(*model.KEEP) & {"P_FR", "P_AN", "H_NA", "H_C"})
+
+
+class Excluded(unittest.TestCase):
+    """Elle hariç tutulan kurucu: kural yazıldığı günden başlar, daha önceki geçmiş sepetlere uygulanmaz."""
+
+    def test_the_rule_starts_on_the_day_it_was_written(self):
+        self.assertEqual(model.excluded_founders_at("2026-10-17"), set())
+        self.assertEqual(model.excluded_founders_at("2026-10-18"), {"TERA PORTFÖY"})
+
+    def test_universe_before_and_after(self):
+        days = pd.bdate_range("2023-10-02", periods=830)
+        price = pd.DataFrame({c: 1.001 ** np.arange(830) * (1 + 0.001 * k * np.sin(np.arange(830))) for k, c in enumerate(("TRA", "AKB"), 1)}, index=days)
+        flat = lambda v: pd.DataFrame(v, index=days, columns=price.columns)
+        funds = pd.DataFrame({"name": "X", "category": "Değişken", "founder": ["TERA  PORTFÖY", "AK PORTFÖY"], "qualified": 0, "private": False,
+                              "fee": 1.0, "stopaj": 17.5}, index=price.columns)
+        ppf = pd.Series(1.0012 ** np.arange(830), index=days)
+        at = lambda day: set(model.universe(price, {"size": flat(5e8), "investors": flat(5000)}, funds, ppf, None, days.get_loc(day), None)[0].index)
+        self.assertEqual(at("2026-10-16"), {"TRA", "AKB"})
+        self.assertEqual(at("2026-10-19"), {"AKB"})
+
+    def test_site_text_gives_the_date(self):
+        js = (Path(model.__file__).parents[1] / "assets/js/views/model.js").read_text(encoding="utf-8")
+        line = next(x for x in js.split("<li>") if x.startswith("<b>Hariç tutulan kurucular"))
+        self.assertIn("dateTR(x.since)", line)
+        self.assertTrue(all({"since", "why"} <= set(x) for x in model.EXCLUDED_FOUNDERS.values()))
 
 
 class Published(unittest.TestCase):

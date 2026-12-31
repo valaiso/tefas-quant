@@ -126,10 +126,12 @@ class Funds(unittest.TestCase):
     @classmethod
     def run_all(cls, panel, wild):
         bench = bench_for(panel["price"], cls.funds["category"], wild)
-        # Kesimden sonra iki kurucu sorun çıkarır (biri kapatılır, biri erken uyarı alır): önceki sepetlerden silinmemeli
+        # Kesimden sonra kurucular sorun çıkarır (ikisi kapatılır, biri erken uyarı alır, biri elle hariç tutulur): önceki
+        # sepetlerden silinmemeli
         warned = {i: {"DENİZ PORTFÖY": {}} if wild and i > CUT else {} for i in range(len(panel["price"]))}
         closed = {"ŞEKER PORTFÖY": {"since": "2024-07-01"}, "AK PORTFÖY": {"since": "2024-07-01"}} if wild else {}
-        with mock.patch.dict(config.CLOSED_FOUNDERS, closed):
+        excluded = {"ATA PORTFÖY": {"since": "2024-07-01", "why": "deneme"}} if wild else {}
+        with mock.patch.dict(config.CLOSED_FOUNDERS, closed), mock.patch.dict(model.EXCLUDED_FOUNDERS, excluded):
             bt = backtest.run(panel, cls.funds)
             baskets = bt["_baskets"]
             return {"bt": bt, "baskets": baskets, "sim": simulation.run(panel["price"], baskets, bench, cls.funds["category"], cls.funds),
@@ -155,6 +157,11 @@ class Funds(unittest.TestCase):
             self.assertEqual(past(other["history"]), base, key)
             self.assertEqual(past(other["taxKeeps"]), past(prof["taxKeeps"]), key)
         self.assertTrue(any(past(p["taxKeeps"]) for p in self.real["model"]["profiles"].values()), "vergi kuralı hiç çalışmadı")
+
+    def test_excluded_founder_was_in_past_baskets(self):
+        """Hariç tutulan kurucunun fonu kesimden önceki sepetlerde vardır; yoksa üstteki kıyas o kuralı denetlemez."""
+        items = {c for p in self.real["model"]["profiles"].values() for h in past(p["history"]) for c, _ in h["items"]}
+        self.assertIn("ATA PORTFÖY", set(self.funds["founder"].reindex(list(items))))
 
     def test_model_results(self):
         for key, prof in self.real["model"]["profiles"].items():

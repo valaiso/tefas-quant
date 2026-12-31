@@ -16,7 +16,7 @@ Adımlar (her profil için)
    ≥1000 yatırımcı, fiyatı güncel; o günkü TEFAS Quant notu A+/A/B (C ve D
    alınmaz) ve o gün getiri anomalisi, kuyruk riski, sıcak para ya da kurucu
    riski bayrağı yok; yönetici riski listesindeki kurucuların (ör. Tera
-   Portföy) fonları hiç alınmaz. SPK'nın fonlarını kapattığı şirketler ve erken
+   Portföy) fonları listeye girdikleri günden sonra hiç alınmaz. SPK'nın fonlarını kapattığı şirketler ve erken
    uyarı alan kurucular da havuza girmez (founders.py).
    Eldeki fon için satış şartı daha dardır (bkz. KEEP): para piyasası fonunun ya
    da Dengeli'nin altın / yabancı hisse diliminin notunun düşmesi ve kategoriye
@@ -281,16 +281,19 @@ PROFILES = {
 }
 
 
-# Yönetici riski nedeniyle hiçbir profile alınmayan kurucular (kod -> neden).
+# Yönetici riski nedeniyle hiçbir profile alınmayan kurucular (ad -> kuralın yazıldığı gün ve neden).
 # Fon dağılımı ve çarpan (F/K, PD/DD) verisi tutulmadığı için bu tür riskler
-# elle işaretlenir.
+# elle işaretlenir. since'ten önceki geçmiş sepetlere uygulanmaz: o gün bilinmiyordu (founders.closed_at gibi).
 EXCLUDED_FOUNDERS = {
-    "TERA PORTFÖY": "grup şirketlerinin hisselerini alarak fiyatını yükselten, çarpanları (F/K, PD/DD) aşırı hisselere yoğunlaşan fonlar",
+    "TERA PORTFÖY": {"since": "2026-10-18",
+                     "why": "grup şirketlerinin hisselerini alarak fiyatını yükselten, çarpanları (F/K, PD/DD) aşırı hisselere yoğunlaşan fonlar"},
 }
 
 
-def excluded_founder(founder) -> str | None:
-    return EXCLUDED_FOUNDERS.get(" ".join(founder.split())) if isinstance(founder, str) else None
+def excluded_founders_at(day) -> set[str]:
+    """`day` günü itibarıyla hariç tutulan kurucular."""
+    day = pd.Timestamp(day)
+    return {name for name, x in EXCLUDED_FOUNDERS.items() if pd.Timestamp(x["since"]) <= day}
 
 
 def is_bank(founder) -> bool:
@@ -500,7 +503,9 @@ def universe(price: pd.DataFrame, panel: dict, funds: pd.DataFrame, ppf: pd.Seri
     """i. gün (dahil) bilinen veriyle tüm profillerin ortak aday tablosu.
 
     keep: tutma kurallarıyla genişletilmiş tablo istenirse KEEP adları (run, alım tablosunu bundan subset ile ayırır).
-    blocked: o gün uyarılı kurucular (kapatılan şirket, erken uyarı); fonları hiç alınmaz ve tutulmaz."""
+    blocked: o gün uyarılı kurucular (kapatılan şirket, erken uyarı); fonları hiç alınmaz ve tutulmaz. O gün listede olan
+    hariç tutulan kurucular (EXCLUDED_FOUNDERS) her zaman eklenir."""
+    blocked = set(blocked) | excluded_founders_at(price.index[i])
     px_all = price.iloc[: i + 1]
     size, inv = panel["size"].iloc[i], panel["investors"].iloc[i]
     public = ~(funds["qualified"].fillna(0).astype(bool) | funds["private"].fillna(False))
@@ -513,7 +518,6 @@ def universe(price: pd.DataFrame, panel: dict, funds: pd.DataFrame, ppf: pd.Seri
     elig = [c for c in px_all.columns
             if c in public and pd.notna(hist.get(c)) and pd.notna(px_all[c].iloc[-1]) and fresh.get(c, False)
             and size.get(c, 0) >= MIN_AUM and inv.get(c, 0) >= MIN_INVESTORS
-            and not excluded_founder(funds["founder"].get(c))
             and founders.clean(funds["founder"].get(c)) not in blocked
             and (ok is None or c in ok)]
     if not elig:
@@ -1240,8 +1244,8 @@ def run(panel: dict, funds: pd.DataFrame, scored: pd.DataFrame, bench: pd.DataFr
             "periodMonths": PERIOD_MONTHS, "bankBonus": BANK_BONUS, "stayBonus": STAY_BONUS,
             "taxAware": {"on": TAX_AWARE, "persist": TAX_PERSIST, "horizon": TAX_HORIZON},
             "ppfStopaj": PPF_STOPAJ, "stopajSchedule": tax.schedule_text(), "banks": sorted(BANK_FOUNDERS),
-            "excludedFounders": [{"name": k, "why": v, "funds": int((funds["founder"].map(excluded_founder) == v).sum())}
-                                 for k, v in EXCLUDED_FOUNDERS.items()],
+            "excludedFounders": [{"name": k, "why": x["why"], "since": x["since"], "funds": int((funds["founder"].map(founders.clean) == k).sum())}
+                                 for k, x in EXCLUDED_FOUNDERS.items()],
             "retWindows": {k: w for k, (_, w) in RET_WINDOWS.items()},
             "valor": {**VALOR_DAYS, "diğer": VALOR_DEFAULT, "yabancı / döviz": VALOR_FOREIGN}, "lockDays": LOCK_DAYS,
             "categoryShift": {c: [[s, sh, list(d)] for s, sh, d in r] for c, r in CATEGORY_SCORE_SHIFT.items()},

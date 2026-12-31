@@ -57,7 +57,8 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 - **`export.build(out_dir)` çıktı klasörünü önce siler** (`shutil.rmtree`). `--out` olarak asla depo kökünü verme.
 - **Geleceğe bakış yok.** Backtest, model ve BES testleri her tarihte yalnızca o güne kadarki veriyi kullanmalı
   (point-in-time). Yeni bir kural eklerken bunun geçmişe nasıl uygulandığını açıkça düşün; sitedeki kural metinleri
-  "kurallar X tarihinde değişti" notlarıyla bunu kullanıcıya söylüyor. `tests/test_no_lookahead.py` bunu denetler. Bilinen küçük
+  "kurallar X tarihinde değişti" notlarıyla bunu kullanıcıya söylüyor. Elle girilen kurucu listeleri (`config.CLOSED_FOUNDERS`,
+  `model.EXCLUDED_FOUNDERS`) `since` günüyle yazılır ve daha önceki aylara uygulanmaz. `tests/test_no_lookahead.py` bunu denetler. Bilinen küçük
   sızıntılar orada `expectedFailure` olarak durur (`load_panel`: yılda 4'ten sık kâr payı kuralı, bekletilen fiyatın onayı);
   biri düzeltilince "unexpected success" çıkar, işareti kaldır.
 - **Para akışı `panel["flow_price"]` ile hesaplanır**, `panel["price"]` ile değil: `price` getiri için kâr payı ve yapısal kırılmada geriye

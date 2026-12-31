@@ -510,6 +510,32 @@ class PriceRepairs(unittest.TestCase):
         for col, value in (("price", 100.0), ("flow_price", 100.0), ("shares", 1e4)):
             self.assertTrue(np.allclose(p[col]["X"].dropna(), value), col)
 
+    def test_price_of_an_empty_fund_is_not_a_crash(self):
+        """KPS, Ocak 2026: bütün paylar satılınca fiyat 43 yerine 1, pay adedi 0,01 yazıldı; fon aylar sonra 47,7'den sürdü."""
+        price, sh = np.linspace(40.0, 48.0, self.N), np.full(self.N, 1e6)
+        want = price.copy()
+        for at, dummy, units in ((slice(60, 63), 1.0, 0.01), (slice(80, 81), 0.01, 1.0)):
+            price[at], sh[at], want[at] = dummy, units, np.nan
+        p = self.load(price=price, shares=sh)
+        for col in ("price", "flow_price"):
+            np.testing.assert_allclose(p[col]["X"], want)
+        for col in ("shares", "size", "investors"):
+            self.assertEqual(p[col]["X"].isna().tolist(), np.isnan(want).tolist(), col)
+        self.assertEqual((p["splits"], p["suspects"]), ([], []))
+        m = metrics(p, scoring_funds("X HİSSE FONU"))[0].loc["X"]
+        self.assertEqual(m["mdd"], 0)
+        self.assertGreater(m["cvar5"], 0)
+        self.assertAlmostEqual(m["flow_3m"], 0)             # çıkıp geri giren pay yok
+
+    def test_few_or_missing_shares_do_not_hide_a_price(self):
+        price, sh = np.full(self.N, 10.0), np.full(self.N, 1e6)
+        price[80:], sh[80:] = 2.0, 2.0                        # neredeyse boş fonun kaybı gerçektir
+        self.assertAlmostEqual(self.load(price=price, shares=sh)["price"]["X"].iloc[-1], 2.0)
+        for missing in (0.0, np.nan):                         # pay adedi yazılmamış, fiyat doğru (NBH, 05.03.2026)
+            price, sh = np.linspace(10, 11, self.N), np.full(self.N, 1e6)
+            sh[80] = missing
+            self.assertAlmostEqual(self.load(price=price, shares=sh)["price"]["X"].iloc[80], price[80])
+
     def test_real_crash_stays_a_loss(self):
         price = np.full(self.N, 10.0)
         price[80:] = 1.0                                      # pay adedi aynı: bölünme değil

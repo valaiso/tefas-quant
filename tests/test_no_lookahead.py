@@ -281,7 +281,7 @@ class PriceRepairs(unittest.TestCase):
 
     def check(self, **kw):
         then, now = self.measures(**kw)
-        pd.testing.assert_frame_equal(then, now)
+        pd.testing.assert_frame_equal(then, now, check_dtype=False)   # boş günü olan sütun tam sayı yerine ondalıklı okunur
 
     @staticmethod
     def from_day(day, factor):
@@ -295,6 +295,11 @@ class PriceRepairs(unittest.TestCase):
 
     def test_later_wrong_price(self):
         self.check(price=lambda v: np.where(np.arange(len(v)) == 180, v * 6, v))
+
+    def test_later_empty_fund(self):
+        """Fon sonradan boşalıp yer tutucu fiyat yazsa da (scoring.drop_empty_days) geçmiş günler aynı kalır."""
+        empty = lambda v: (np.arange(len(v)) >= 180) & (np.arange(len(v)) < 190)
+        self.check(price=lambda v: np.where(empty(v), 1.0, v), shares=lambda v: np.where(empty(v), 0.01, v))
 
     def test_later_distribution(self):
         """Eski fiyatlar getiri için kâr payı kadar küçültülür; net akış bundan etkilenmemeli (scoring: flow_price)."""

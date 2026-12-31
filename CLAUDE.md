@@ -34,7 +34,7 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
 | İş | Dosya |
 |---|---|
 | Fon puanı, ceza, not sınırı | `quant/config.py` (ağırlıklar), `quant/scoring.py`: `compute_metrics` → `*_score` → `score_funds` → `apply_strong_buy` |
-| Pay bölünmesi, kâr payı, hatalı fiyat | `scoring.py`: `adjust_splits`, `adjust_distributions`, `hold_suspect_prices` (hepsi `load_panel` içinde, yani her hesaptan önce) |
+| Pay bölünmesi, kâr payı, hatalı ve yer tutucu fiyat | `scoring.py`: `adjust_splits`, `adjust_distributions`, `hold_suspect_prices`, `drop_empty_days` (hepsi `load_panel` içinde, yani her hesaptan önce) |
 | Güvenli / Dengeli / Atak sepeti | `quant/model.py`: `universe` → `_gate` → `pick`; vergi `_tax_aware`, köklü kurucu sınırı `_enforce_bank`, test `run` ve `_realistic`, testin sabit başlangıcı `TEST_START` / `test_panel` |
 | A+ testi ve simülasyonu | `quant/backtest.py`: `run`; `quant/simulation.py`: `run` (aynı kategori kıyası, vergi ve valör sonrası çizgiler), kategori yargısı `_edge` |
 | BES modelleri | `quant/bes.py`: `model_run`, `_pick`, `_trend` |
@@ -70,6 +70,8 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
   puan ve sıra değişmez. Listede olmayıp fonlarının %30'u duran kurucuda (`scoring.founder_risk`) not sınırı B'dir.
 - **Hatalı görünen fiyat bekletilir** (`hold_suspect_prices`, `config.JUMP_*`): pay adedi belirgin değişmeden bir günde iki katını aşan fiyat
   10 işlem günü hesaba girmez; eski düzeyine dönerse o günler atlanır, dönmezse gerçek sayılır. Fon kaydında `sp`, `meta.json`'da `suspects`.
+- **Boş fonun fiyatı sayılmaz** (`drop_empty_days`, `config.EMPTY_FUND_SHARES`): pay adedi 0'dan büyük ve en fazla 1 olan günün fiyatı yer tutucudur,
+  satır `load_panel`'de atlanır. Pay adedi tam 0 olan satır kalır (fiyat doğru, pay eksik).
 - Bağımlılıklar `requirements.txt`'te sabit (pandas, numpy, pypdfium2). Ağ çağrıları `urllib` ile yapılıyor.
 
 ## Veri hattı (scripts/update.py)

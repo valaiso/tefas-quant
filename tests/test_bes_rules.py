@@ -113,7 +113,7 @@ class FixedStart(unittest.TestCase):
         conn = sqlite3.connect(":memory:")
         conn.execute("CREATE TABLE bes_prices (date TEXT, code TEXT, price REAL, shares REAL, investors REAL, size REAL)")
         days = pd.bdate_range("2019-01-01", "2026-12-14")
-        conn.executemany("INSERT INTO bes_prices VALUES (?, 'AAA', 1, 1, 1, 1)", [(d.strftime("%Y-%m-%d"),) for d in days])
+        conn.executemany("INSERT INTO bes_prices VALUES (?, 'AAA', 1, 1000, 1, 1000)", [(d.strftime("%Y-%m-%d"),) for d in days])
         default = scoring.load_panel(conn, "bes_prices")["price"]
         fixed = scoring.load_panel(conn, "bes_prices", start="2020-03-02")["price"]
         self.assertGreater(default.index[0], pd.Timestamp("2021-11-01"))

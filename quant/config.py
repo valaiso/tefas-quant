@@ -25,6 +25,8 @@ STALE_PRICE_DAYS = 7
 JUMP_RATIO, JUMP_BACK = 2.0, 1.5
 JUMP_SHARE_RANGE = (0.7, 1.3)
 JUMP_PEAK_DAYS, JUMP_CONFIRM_DAYS = 60, 10
+# Boş fon kaydı (scoring.drop_empty_days): dolaşımdaki pay 0'dan büyük ama en fazla bu kadarsa o günün fiyatı yer tutucudur.
+EMPTY_FUND_SHARES = 1.0
 # Göreli notlama ve anomali için kategoride gereken en az fon.
 MIN_CATEGORY_SIZE = 5
 

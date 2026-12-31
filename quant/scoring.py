@@ -41,6 +41,7 @@ def load_panel(conn: sqlite3.Connection, table: str = "prices", start: str | Non
         lo = ((pd.Timestamp(hi) - pd.Timedelta(days=config.HISTORY_YEARS * 365 + config.RETENTION_BUFFER_DAYS)).strftime("%Y-%m-%d")
               if hi else "0000-00-00")
     df = pd.read_sql(f"SELECT date, code, price, shares, investors, size FROM {table} WHERE date >= ?", conn, params=(lo,))
+    df = drop_empty_days(df)
     df["date"] = pd.to_datetime(df["date"])
     panel = {
         col: df.pivot(index="date", columns="code", values=col).sort_index()
@@ -55,6 +56,16 @@ def load_panel(conn: sqlite3.Connection, table: str = "prices", start: str | Non
     panel["distributions"] = adjust_distributions(panel, conn) if table == "prices" else []
     panel["flow_price"] = panel["flow_price"].where(panel["price"].notna())  # beklemeye alınan fiyat akışta da kullanılmaz
     return panel
+
+
+def drop_empty_days(df: pd.DataFrame) -> pd.DataFrame:
+    """Boş fonun günlerini çıkarır: o gün fiyat yayımlanmamış sayılır.
+
+    Bütün payları satılan (ya da henüz satışa çıkmamış) fonda TEFAS 0,01 - 1 pay ve 1, 0,01, 10 gibi yer tutucu bir fiyat yazar; fon
+    yeniden satılınca fiyat eski düzeyinden sürer. Örnek: KPS, Ocak 2026: 43,13 -> 1 (0,01 pay), Ağustos'ta 47,73; azami düşüş %97,7
+    görünüyordu. Her satıra yalnızca kendi pay adediyle bakılır, sonraki günler kullanılmaz. Pay adedi tam 0 ya da boşsa satır kalır:
+    o günlerde fiyat doğru, pay adedi eksiktir (ör. NBH, 05.03.2026)."""
+    return df[~((df["shares"] > 0) & (df["shares"] <= config.EMPTY_FUND_SHARES))]
 
 
 # Kâr payı dağıtımı: TEFAS fiyatı dağıtım günü kâr payı kadar düşer, pay adedi değişmez. Düzeltilmezse dağıtım kayıp

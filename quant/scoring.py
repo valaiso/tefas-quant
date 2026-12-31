@@ -102,38 +102,44 @@ def adjust_splits(panel: dict[str, pd.DataFrame]) -> list[dict]:
 
     Bölünmede fon büyüklüğü değişmez; fiyat 10'un bir kuvvetine bölünür, pay
     adedi aynı oranda artar (ör. İş Portföy TI2: 1003,6 -> 0,102, pay ×10.000).
-    Düzeltilmezse -%99,99 sahte getiri oluşur. Gerçek çöküşte (ör. Pardus,
-    Ekim 2026) pay adedi değişmez, büyüklük de çöker: o durum düzeltilmez. Pay adedi ve büyüklük
-    çökerken fiyatın 5 katından fazla sıçradığı yapısal kırılmalar da geriye doğru ölçeklenir.
+    Düzeltilmezse -%99,99 sahte getiri oluşur. Pay birleşmesi (ters bölünme, ör. PTE Mayıs 2025: fiyat ×100, pay ÷100)
+    aynı düzeltmenin tersidir. Gerçek çöküşte (ör. Pardus, Ekim 2026) pay adedi değişmez, büyüklük de çöker: o durum
+    düzeltilmez. Pay adedi ve büyüklük çökerken fiyatın 5 katından fazla sıçradığı yapısal kırılmalar da geriye doğru
+    ölçeklenir. Kıyas, fonun fiyatı olan son güne göredir: arada fiyatsız gün olsa da bölünme kaçmaz.
     """
     price, shares, size = panel["price"], panel["shares"], panel["size"]
-    ratio = price / price.shift(1)
+    ratio = price / price.ffill().shift(1)
     candidates = ratio.stack()
     candidates = candidates[(candidates < 0.2) | (candidates > 5)]
     splits = []
     for (day, code), r in candidates.items():
         i = price.index.get_loc(day)
-        k = 10 ** round(np.log10(1 / r))           # bölünme oranı: 10, 100, 1000, ...
-        sh_ratio = shares[code].iloc[i] / shares[code].iloc[i - 1]
-        size_ratio = size[code].iloc[i] / size[code].iloc[i - 1]
-        if r > 5 and sh_ratio < 0.2 and not (0.5 < size_ratio / r < 2):
+        j = price.index.get_loc(price[code].iloc[:i].last_valid_index())   # fiyatı olan son gün
+        k = 10 ** round(np.log10(1 / r))           # bölünme oranı: 10, 100, 1000, ... (birleşmede 0,1, 0,01, ...)
+        sh_ratio = shares[code].iloc[i] / shares[code].iloc[j]
+        size_ratio = size[code].iloc[i] / size[code].iloc[j]
+        same_size = 0.8 < size_ratio < 1.25
+        before = price.index[:i]
+        if same_size and abs(np.log10(1 / r) - np.log10(k)) <= 0.05 and 0.7 < sh_ratio / k < 1.3:
+            price.loc[before, code] = price.loc[before, code] / k
+            splits.append({"code": code, "date": day.strftime("%Y-%m-%d"), "factor": k})
+        elif r > 5 and sh_ratio < 0.2:
             # Yapısal kırılma (ör. OSF Eylül 2025): pay adedi ve büyüklük çökerken fiyat sıçrar; bu bir piyasa
             # getirisi değildir (fon yeniden yapılandırılmış / boşalmıştır). Önceki fiyatlar sıçrama oranıyla
             # ölçeklenir, böylece kırılmayı kapsayan dönem getirileri sahte yükselişi içermez.
-            before = price.index[:i]
             price.loc[before, code] = price.loc[before, code] * r
-            splits.append({"code": code, "date": day.strftime("%Y-%m-%d"), "factor": round(float(1 / r), 6), "kind": "kırılma"})
+            if not same_size:
+                splits.append({"code": code, "date": day.strftime("%Y-%m-%d"), "factor": round(float(1 / r), 6), "kind": "kırılma"})
+                continue
+            # Büyüklük aynıysa kırılma değil, oranı 10'un kuvveti olmayan (ör. 25'e 1) ya da çok küçük fiyatın yuvarlanması
+            # yüzünden fiyattan okunamayan (MT8, Aralık 2026) birleşmedir: para çıkmamıştır, oran pay adedinden bulunur.
+            k = float(sh_ratio / size_ratio)
+            splits.append({"code": code, "date": day.strftime("%Y-%m-%d"), "factor": round(k, 6)})
+        else:
             continue
-        if abs(np.log10(1 / r) - np.log10(k)) > 0.05:
-            continue
-        if not (0.7 < sh_ratio / k < 1.3 and 0.8 < size_ratio < 1.25):
-            continue
-        before = price.index[:i]
-        price.loc[before, code] = price.loc[before, code] / k
+        shares.loc[before, code] = shares.loc[before, code] * k
         if "flow_price" in panel:
             panel["flow_price"].loc[before, code] /= k
-        shares.loc[before, code] = shares.loc[before, code] * k
-        splits.append({"code": code, "date": day.strftime("%Y-%m-%d"), "factor": k})
     return splits
 
 

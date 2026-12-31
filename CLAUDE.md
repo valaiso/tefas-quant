@@ -57,7 +57,7 @@ CI ayrıca her JS dosyasını `.mjs` olarak kopyalayıp `node --check` ile sözd
   sızıntılar orada `expectedFailure` olarak durur (`load_panel`: yılda 4'ten sık kâr payı kuralı, bekletilen fiyatın onayı);
   biri düzeltilince "unexpected success" çıkar, işareti kaldır.
 - **Para akışı `panel["flow_price"]` ile hesaplanır**, `panel["price"]` ile değil: `price` getiri için kâr payı ve yapısal kırılmada geriye
-  doğru ölçeklenir, `flow_price` yalnızca pay bölünmesinde.
+  doğru ölçeklenir, `flow_price` yalnızca pay bölünmesi ve birleşmesinde (büyüklük aynı kalır; büyüklük de çökerse yapısal kırılmadır).
 - **Site metinleri veriyle tutarlı olmalı.** `tests/test_site.py`, `index.html` menüsünü ve `app.js`'teki `VIEWS`
   nesnesini regex ile okur (`const VIEWS = {` … `\n};`, her satır `  ad: { … },`). Bu biçimi koru. Model kural metinleri
   `assets/js/views/model.js`'te; Python tarafındaki kural değişince metni de güncelle.

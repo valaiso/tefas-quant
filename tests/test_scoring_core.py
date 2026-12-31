@@ -362,8 +362,8 @@ class PriceRepairs(unittest.TestCase):
             p, sh, title = (price, shares, name) if k == 0 else (1 + 0.001 * np.arange(n), np.full(n, 1e6), "DİĞER HİSSE FONU")
             code = "X" if k == 0 else f"D{k}"
             conn.execute("INSERT INTO funds (code, name, category) VALUES (?, ?, 'Hisse Senedi')", (code, title))
-            conn.executemany("INSERT INTO prices VALUES (?, ?, ?, ?, 5000, ?)",
-                             [(d, code, float(a), float(b), float(a * b)) for d, a, b in zip(days, p, sh)])
+            conn.executemany("INSERT INTO prices VALUES (?, ?, ?, ?, 5000, ?)",   # NaN fiyat: o gün yayımlanmamış, satırı yok
+                             [(d, code, float(a), float(b), float(a * b)) for d, a, b in zip(days, p, sh) if not np.isnan(a)])
         self.addCleanup(conn.close)
         return scoring.load_panel(conn)
 
@@ -374,6 +374,66 @@ class PriceRepairs(unittest.TestCase):
         self.assertEqual([(e["code"], e["factor"]) for e in p["splits"]], [("X", 10000)])
         self.assertAlmostEqual(p["price"]["X"].iloc[80] / p["price"]["X"].iloc[79] - 1, 0.01)
         self.assertAlmostEqual(p["shares"]["X"].iloc[79], 1e7)   # eski pay adedi de çevrilir: sahte para girişi oluşmaz
+
+    def reverse_split(self, ratio, gap=0, growth=1.0):
+        """80. günde `ratio` paya 1 birleşme: fiyat x ratio, pay / ratio, büyüklük aynı. Her gün 50 pay (yeni pay cinsinden) girer."""
+        after = np.arange(self.N) >= 80
+        old = 2.0 * np.where(after, growth, 1.0)
+        price, sh = np.where(after, old * ratio, old), (1e6 + 50.0 * np.arange(self.N)) * np.where(after, 1.0, ratio)
+        price[80 - gap:80] = np.nan
+        return self.load(price=price, shares=sh)
+
+    def test_reverse_split_is_neither_a_gain_nor_an_outflow(self):
+        for ratio, gap in ((10, 0), (100, 0), (100, 3), (25, 0)):   # 25: 10'un kuvveti değil
+            p = self.reverse_split(ratio, gap)
+            self.assertEqual([(e["code"], "kind" in e) for e in p["splits"]], [("X", False)], (ratio, gap))
+            self.assertAlmostEqual(p["splits"][0]["factor"], 1 / ratio, places=4)
+            price, sh = p["price"]["X"].dropna(), p["shares"]["X"].dropna()
+            self.assertTrue(np.allclose(price, 2.0 * ratio), (ratio, gap))
+            self.assertAlmostEqual(sh.iloc[0] / 1e6, 1.0, places=3)
+            m = metrics(p, scoring_funds("X HİSSE FONU"))[0]
+            want = p["shares"]["X"].ffill().diff().iloc[-63:].sum() * 2.0 * ratio   # yalnızca gerçekten giren para
+            self.assertAlmostEqual(m.at["X", "flow_3m"] / want, 1.0, places=2, msg=(ratio, gap))
+            self.assertGreater(m.at["X", "flow_ratio"], 0)
+            self.assertEqual(scoring.outflow_penalty(m.at["X", "flow_ratio"]), 0)
+
+    def test_reverse_split_keeps_the_return_of_the_day(self):
+        p = self.reverse_split(10, growth=1.02)["price"]["X"]
+        self.assertAlmostEqual(p.iloc[80] / p.iloc[79] - 1, 0.02)
+
+    def test_reverse_split_of_a_rounded_price(self):
+        """MT8, Aralık 2026: fiyat 0,000001'e yuvarlanmış; oran fiyattan 193, pay adedinden 531 görünür. Büyüklük aynı: para çıkmadı."""
+        price, sh = np.full(self.N, 1e-6), np.full(self.N, 5.31e9)
+        price[80:], sh[80:] = 0.000193, 1e7
+        size = np.where(np.arange(self.N) < 80, 1930.0, 0.000193 * 1e7)
+        days = pd.bdate_range("2026-01-05", periods=self.N)
+        panel = {k: pd.DataFrame({"X": v}, index=days) for k, v in (("price", price), ("shares", sh), ("size", size), ("flow_price", price.copy()))}
+        events = scoring.adjust_splits(panel)
+        self.assertEqual([(e["factor"], "kind" in e) for e in events], [(0.001883, False)])
+        self.assertAlmostEqual(panel["price"]["X"].iloc[80] / panel["price"]["X"].iloc[79], 1.0)
+        self.assertAlmostEqual((panel["shares"]["X"].diff() * panel["flow_price"]["X"]).abs().max(), 0.0, places=6)
+
+    def test_split_after_days_without_a_price(self):
+        for gap in (1, 4):
+            price, sh = np.full(self.N, 1000.0), np.full(self.N, 1e3)
+            price[80:], sh[80:] = 0.101, 1e7
+            price[80 - gap:80] = np.nan
+            p = self.load(price=price, shares=sh)
+            self.assertEqual([(e["code"], e["factor"]) for e in p["splits"]], [("X", 10000)], gap)
+            self.assertAlmostEqual(p["price"]["X"].iloc[80] / p["price"]["X"].iloc[79 - gap] - 1, 0.01)
+            self.assertAlmostEqual(p["price"]["X"].iloc[0], 0.1)
+            self.assertAlmostEqual(p["shares"]["X"].iloc[79 - gap], 1e7)
+
+    def test_two_splits_and_a_gap(self):
+        """İkinci olay, birincinin düzelttiği günlere değil arada kalan güne göre ölçülür; ikisi de eski fiyatlara uygulanır."""
+        day = np.arange(self.N)
+        price = np.select([day < 40, day < 80], [1000.0, 10.0], 100.0)       # önce 1'e 100 bölünme, sonra 10'a 1 birleşme
+        sh = np.select([day < 40, day < 80], [1e3, 1e5], 1e4)
+        price[[38, 39, 78, 79]] = np.nan
+        p = self.load(price=price, shares=sh)
+        self.assertEqual([e["factor"] for e in p["splits"]], [100, 0.1])
+        for col, value in (("price", 100.0), ("flow_price", 100.0), ("shares", 1e4)):
+            self.assertTrue(np.allclose(p[col]["X"].dropna(), value), col)
 
     def test_real_crash_stays_a_loss(self):
         price = np.full(self.N, 10.0)
@@ -388,6 +448,19 @@ class PriceRepairs(unittest.TestCase):
         p = self.load(price=price, shares=sh)
         self.assertEqual([e["kind"] for e in p["splits"]], ["kırılma"])
         self.assertAlmostEqual(p["price"]["X"].iloc[-1] / p["price"]["X"].iloc[0], 1.0)
+
+    def test_break_is_still_a_break_with_a_round_ratio_or_after_a_gap(self):
+        """Fiyat tam 100 kat, ama pay adedi 10.000'de bire indi: büyüklük %99 eridi, birleşme değildir; para gerçekten çıkmıştır."""
+        for gap in (0, 3):
+            price, sh = np.full(self.N, 1.0), np.full(self.N, 1e8)
+            price[80:], sh[80:] = 100.0, 1e4 + np.arange(self.N - 80)
+            price[80 - gap:80] = np.nan
+            p = self.load(price=price, shares=sh)
+            self.assertEqual([(e["kind"], e["factor"]) for e in p["splits"]], [("kırılma", 0.01)], gap)
+            self.assertAlmostEqual(p["price"]["X"].iloc[-1] / p["price"]["X"].iloc[0], 1.0)
+            self.assertEqual(p["shares"]["X"].iloc[0], 1e8)
+            self.assertEqual(p["flow_price"]["X"].iloc[0], 1.0)
+            self.assertEqual(metrics(p, scoring_funds("X HİSSE FONU"))[0].at["X", "flow_ratio"], -100)
 
     def drops(self, days, size=0.05):
         price = np.full(self.N, 10.0)

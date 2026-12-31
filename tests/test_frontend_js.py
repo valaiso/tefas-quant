@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pandas as pd
+
 import tests  # noqa: F401
 
 SOURCE = Path(__file__).resolve().parent.parent / "assets/js"
@@ -45,6 +47,25 @@ class FrontendJs(unittest.TestCase):
         self.assertEqual(got["code"], [["TI2", "ABC"]] * 4)  # kodu eşleşen, skoru düşük olsa da önce
         self.assertEqual(got["order"], ["TI2", "ATI", "ABC"])
         self.assertEqual(got["name"], [["TI2"]] * 5 + [["ABC"]] + [["ATI"]] * 2)
+
+    def test_month_labels_are_evenly_spaced(self):
+        got = self.js("""import { monthTicks } from "./js/chart.js";
+          const W = [270, 660, 1100], R = [["2026-07-20", "2026-11-05"], ["2025-11-05", "2026-11-05"], ["2023-11-01", "2026-11-05"],
+            ["2021-11-05", "2026-11-05"], ["2015-01-02", "2026-11-05"]];
+          const first = (a) => monthTicks(Date.parse(a), Date.parse("2026-12-01"), 1100)[0];
+          out({ first: [first("2026-01-02"), first("2026-01-20")], rows: R.flatMap(([a, b]) => W.map((w) => ({ a, b, w, d: monthTicks(Date.parse(a), Date.parse(b), w) }))) });""")
+        for r in got["rows"]:
+            with self.subTest(**{k: r[k] for k in "abw"}):
+                idx = [int(d[:4]) * 12 + int(d[5:7]) for d in r["d"]]
+                steps = {b - a for a, b in zip(idx, idx[1:])}
+                self.assertEqual(len(steps), 1, r["d"])  # hep aynı sayıda ay
+                step = steps.pop()
+                self.assertTrue(step % 12 == 0 or 12 % step == 0, r["d"])
+                days = (pd.Timestamp(r["b"]) - pd.Timestamp(r["a"])).days
+                self.assertGreaterEqual(step * 30.44 / days * r["w"], 48)
+                self.assertTrue(2 <= len(idx) <= 11, r["d"])
+        # Ayın ilk iş günü başlayan seride o ayın etiketi serinin başındadır; ay ortasında başlayanda sonraki aydan başlar
+        self.assertEqual(got["first"], ["2026-01-02", "2026-02-01"])
 
 
 if __name__ == "__main__":

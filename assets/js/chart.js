@@ -30,6 +30,22 @@ function legendHtml(full, hidden) {
       <span class="swatch" style="background:${s.color}"></span>${esc(s.name)}</button>`).join("")}</div>`;
 }
 
+/**
+ * Uzun aralığın ay etiketleri (ISO gün, ayın ilki): takvime bağlı, hep eşit aralıklı aylar. Adım 1, 2, 3, 4, 6 ay ya da tam
+ * yıllardır; çizim genişliğine göre etiketler arasında en az 48 px kalan ve en çok 10-11 etiket veren en küçüğü seçilir.
+ */
+export function monthTicks(t0, t1, width) {
+  const DAY = 86400000, monthPx = (width * 30.44 * DAY) / (t1 - t0), gap = Math.max(48, width / 10.5);
+  const step = [1, 2, 3, 4, 6].find((s) => s * monthPx >= gap) || 12 * Math.ceil(gap / (12 * monthPx));
+  const from = t0 - 7 * DAY;  // seri ayın ilk iş günü başlıyorsa o ayın etiketi serinin başına yazılır
+  const first = new Date(from), out = [];
+  for (let k = Math.ceil((first.getUTCFullYear() * 12 + first.getUTCMonth()) / step) * step; ; k += step) {
+    const t = Date.UTC(Math.floor(k / 12), k % 12, 1);
+    if (t > t1) return out;
+    if (t >= from) out.push(new Date(Math.max(t, t0)).toISOString().slice(0, 10));
+  }
+}
+
 function draw(el, series, opts, full) {
   const H = opts.height || 280, W = Math.max(320, el.clientWidth || 720);
   const pad = { l: 46, r: 14, t: 12, b: 26 };
@@ -69,15 +85,9 @@ function draw(el, series, opts, full) {
       months.push(`<text x="${x(d)}" y="${H - 6}" text-anchor="${anchor}" class="axis">${+d.slice(8, 10)} ${MONTHS_SHORT[+d.slice(5, 7) - 1]}</text>`);
     });
   } else {
-    let last = "";
-    const stepMonths = Math.max(1, Math.round((t1 - t0) / (86400000 * 30) / 8));
-    dates.forEach((d) => {
-      const key = d.slice(0, 7);
-      if (key !== last && (+d.slice(5, 7) - 1) % stepMonths === 0) {
-        months.push(`<text x="${x(d)}" y="${H - 6}" text-anchor="middle" class="axis">${monthLabel(d)}</text>`);
-      }
-      last = key;
-    });
+    // Son etiket sağ kenardan taşıp kesilmesin diye en çok 20 px (yarım etiket) içeride ortalanır
+    monthTicks(t0, t1, W - pad.l - pad.r).forEach((d) =>
+      months.push(`<text x="${Math.min(x(d), W - 20)}" y="${H - 6}" text-anchor="middle" class="axis">${monthLabel(d)}</text>`));
   }
   if (opts.base != null && opts.base >= lo && opts.base <= hi) {
     grid.push(`<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(opts.base)}" y2="${y(opts.base)}" class="base-line"/>`);

@@ -1,4 +1,4 @@
-import { esc, num, pct, dateTR, codeChip } from "../util.js";
+import { esc, num, pct, dateTR, codeChip, addMonths } from "../util.js";
 import { lineChart } from "../chart.js";
 
 const COLORS = {
@@ -42,9 +42,8 @@ function edgeTable(byCategory) {
 /** Seçilen dönemin başlangıç noktası: son günden o kadar ay geriye en yakın nokta (aylık noktalarda en çok ~2 hafta sapar). */
 export function startIndex(dates, months) {
   if (!months) return 0;
-  const from = new Date(dates[dates.length - 1]);
-  from.setMonth(from.getMonth() - months);
-  const gap = (d) => Math.abs(Date.parse(d) - from.getTime());
+  const from = Date.parse(addMonths(dates[dates.length - 1], -months));
+  const gap = (d) => Math.abs(Date.parse(d) - from);
   let i = 0;
   for (let j = 1; j < dates.length; j++) if (gap(dates[j]) < gap(dates[i])) i = j;
   return Math.max(0, Math.min(i, dates.length - 2));  // en az bir aralık

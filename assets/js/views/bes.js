@@ -1,4 +1,4 @@
-import { esc, num, pct, pctCell, money, dateTR, gradeBadge, scoreBar, SIGNALS, searchKey, debounce } from "../util.js";
+import { esc, num, pct, pctCell, money, dateTR, gradeBadge, scoreBar, SIGNALS, searchKey, addMonths, debounce } from "../util.js";
 import { lineChart } from "../chart.js";
 import { startIndex, windowed, windowStats, statRow, dailyStats, dailyDrawdown } from "./simulation.js";
 import { loadModelReport } from "./modelreport.js";
@@ -289,8 +289,7 @@ function bindComparator(body, m, funds) {
     const models = PROFILE_KEYS.map((k) => m.profiles?.[k]).filter((q) => q?.backtest?.available && q.backtest.daily?.dates?.length);
     const lastDate = [...Object.values(hists).filter(Boolean).map((h) => h.d[h.d.length - 1]), ...models.map((q) => q.backtest.daily.dates.at(-1))].sort().pop();
     if (!lastDate) { body.querySelector("#cmpChart").innerHTML = `<div class="empty">Fiyat verisi yok</div>`; return; }
-    const end = new Date(lastDate); end.setMonth(end.getMonth() - months());
-    const from = end.toISOString().slice(0, 10);
+    const from = addMonths(lastDate, -months());
     const rw = cmp.rebal === "2m" ? 9 : cmp.rebal === "12m" ? 52 : 0;
 
     const my = codes.length ? basketSeries(mine, hists, from, rw) : null;

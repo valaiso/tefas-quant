@@ -9,7 +9,7 @@
 // (valueHistory, para giriş/çıkışından arındırılmış) gelir; modellerle portföy kaydının başladığı günden kıyaslanır.
 // Bankadaki tahviller ve eurobondlar (Analiz'de dekontla eklenen) Analiz Panel'deki gibi değere, para hareketlerine
 // ve aylık fotoğraflara katılır (portfolio-bonds.js); dolar nakit Analiz'in kaydında TL karşılığıyla ayrı tutulur.
-import { esc, num, dateTR, monthLabel, loadReportFont } from "../util.js";
+import { esc, num, dateTR, monthLabel, loadReportFont, addMonths } from "../util.js";
 import { lineChart } from "../chart.js";
 import * as R from "./modelreport.js";
 import * as B from "./bulten.js";
@@ -215,22 +215,23 @@ async function dailySet(state, cut = null) {
   return { rep, dates, series, portfolio, models, bench, cpiKnownTo, pfirst: pf.dates[0] || null, plast: pf.dates[pf.dates.length - 1] || null, pdays: pf.dates.length };
 }
 
-/** Bir serinin [from, to] arasındaki getirisi (%): from'dan sonraki ilk dolu gün → to'ya kadarki son dolu gün. */
-function spanRet(ds, v, from, to) {
+/**
+ * Bir serinin [from, to] arasındaki getirisi (%): from günü ya da öncesindeki son değer → to'ya kadarki son değer.
+ * Seri from'dan sonra başlıyorsa ilk değerinden ölçülür (kısa geçmişli seri); [from, to] içinde değer yoksa boş.
+ */
+export function spanRet(ds, v, from, to) {
   let a = null, b = null;
-  for (let i = 0; i < ds.dates.length; i++) {
-    const d = ds.dates[i];
-    if (d < from || d > to || v[i] == null) continue;
-    if (a == null) a = v[i];
-    b = v[i];
+  for (let i = 0; i < ds.dates.length && ds.dates[i] <= to; i++) {
+    if (v[i] == null) continue;
+    if (a == null || ds.dates[i] <= from) a = v[i];
+    if (ds.dates[i] >= from) b = v[i];
   }
   return a && b ? (b / a - 1) * 100 : null;
 }
-const isoMinus = (iso, { days = 0, months = 0 }) => {
+export const isoMinus = (iso, { days = 0, months = 0 }) => {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() - days);
-  d.setUTCMonth(d.getUTCMonth() - months);
-  return d.toISOString().slice(0, 10);
+  return addMonths(d.toISOString(), -months);
 };
 const fundGrade = (store, code) => store.byCode.get(code)?.g;
 /** TÜFE aylık açıklanır: dönem boyunca endeks hiç değişmediyse o ay henüz açıklanmamıştır (0 değil, boş). */
@@ -303,11 +304,12 @@ async function renderCompare(app) {
 
   const draw = () => {
     const w = WINDOWS.find(([k]) => k === st.win);
-    const start = w[2] ? isoMinus(end, w[2]) : (ds.pfirst || ds.dates[0]);
+    // Dönem, istenen gün ya da öncesindeki son günden başlar; grafik ve tablo aynı günü kullanır
+    const i0 = Math.max(0, idxOn(ds.dates, w[2] ? isoMinus(end, w[2]) : (ds.pfirst || ds.dates[0])));
+    const start = ds.dates[i0];
     // Model ve kıyaslar dönem başında 100'den başlar. Portföy kaydı dönemin içinde başlıyorsa portföy çizgisi
     // o gün PPF'nin seviyesinden başlatılır (kısa geçmişli fon için yaygın gösterim); hepsi tek noktada sıkışmaz.
     const late = ds.pfirst && ds.pfirst > start;
-    const i0 = ds.dates.findIndex((x) => x >= start);
     const dates = ds.dates.slice(i0);
     const rebase = (v, from = start, level = 100) => {
       const w2 = v.slice(i0);

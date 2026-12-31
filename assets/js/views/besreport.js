@@ -1,7 +1,7 @@
 // BES Yenileme Raporu: üç BES modelinin son yenilemesi (2 sayfa A4, yazdırılabilir / PDF). İki ayda bir gönderilen resmî
 // e-postanın ekidir: .github/workflows/bes-bildirim.yml bu sayfayı PDF'e basar, scripts/bes_notify.py ekler.
 // Görünüm "Kurumsal Bülten" (ortak parçalar bulten.js, stil style.css → .rp-bulten).
-import { num, dateTR, loadReportFont } from "../util.js";
+import { num, dateTR, loadReportFont, addMonths } from "../util.js";
 import * as B from "./bulten.js";
 
 const ORDER = ["koruyucu", "dengeli", "buyume"];
@@ -91,8 +91,7 @@ function returnsTable(ref, xs) {
   let e = dates.findLastIndex((d) => d <= ref.p.entry);
   if (e < 1) e = dates.length - 1;
   const back = (months) => {  // alış gününden `months` ay önceki kurulum noktası (en çok 20 gün sapma)
-    const t = new Date(`${dates[e]}T00:00:00Z`);
-    t.setUTCMonth(t.getUTCMonth() - months);
+    const t = Date.parse(addMonths(dates[e], -months));
     const i = dates.findIndex((d) => Math.abs(Date.parse(d) - t) <= 20 * DAY);
     return i >= 0 && i < e ? i : null;
   };

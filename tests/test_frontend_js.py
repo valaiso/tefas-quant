@@ -67,6 +67,21 @@ class FrontendJs(unittest.TestCase):
         # Ayın ilk iş günü başlayan seride o ayın etiketi serinin başındadır; ay ortasında başlayanda sonraki aydan başlar
         self.assertEqual(got["first"], ["2026-01-02", "2026-02-01"])
 
+    def test_months_back_stay_in_the_target_month(self):
+        got = self.js("""import { addMonths } from "./js/util.js"; import { isoMinus } from "./js/views/personal.js";
+          out([addMonths("2026-12-31", -1), addMonths("2024-02-29", -12), addMonths("2026-01-15", -1), addMonths("2026-11-30", 3),
+            isoMinus("2026-12-31", { months: 1 }), isoMinus("2026-03-31", { months: 13 }), isoMinus("2026-01-03", { days: 7 })]);""")
+        self.assertEqual(got, ["2026-11-30", "2023-02-28", "2025-12-15", "2027-02-28", "2026-11-30", "2025-02-28", "2025-12-27"])
+
+    def test_period_return_starts_from_the_last_close_before_it(self):
+        got = self.js("""import { spanRet } from "./js/views/personal.js";
+          const ds = { dates: ["2026-11-27", "2026-12-01", "2026-12-15", "2026-12-31"] }, full = [100, 110, 120, 132];
+          const r = (v, a, b) => { const x = spanRet(ds, v, a, b); return x == null ? null : +x.toFixed(4); };
+          out([r(full, "2026-11-30", "2026-12-31"), r(full, "2026-12-01", "2026-12-31"), r([null, null, 120, 132], "2026-11-30", "2026-12-31"),
+            r(full, "2026-12-16", "2026-12-20"), r([100, 110, null, null], "2026-12-10", "2026-12-31")]);""")
+        # 30 Kasım'ın kapanışı 27 Kasım'ınkidir; sonradan başlayan seri ilk değerinden ölçülür; dönemde değer yoksa boş
+        self.assertEqual(got, [32, 20, 10, None, None])
+
 
 if __name__ == "__main__":
     unittest.main()

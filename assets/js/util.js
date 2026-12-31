@@ -29,6 +29,13 @@ export function dateTR(iso) {
   return `${d}.${m}.${y}`;
 }
 
+/** Güne n takvim ayı ekler (ISO gün; n eksi olabilir). Hedef ayda o gün yoksa ayın son günü: 31.12 eksi 1 ay = 30.11. */
+export function addMonths(iso, n) {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
 const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 export const monthLabel = (iso) => `${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(2, 4)}`;
 

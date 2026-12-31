@@ -109,7 +109,8 @@ export function debounce(fn, ms = 200) {
   };
 }
 
-export const trUpper = (s) => String(s ?? "").toLocaleUpperCase("tr-TR");
+/** Arama ve kod eşleştirme anahtarı: Türkçe büyük harf, i / ı / İ / I tek harf sayılır ("ti2" ve "tı2" → "TI2"). */
+export const searchKey = (s) => String(s ?? "").trim().toLocaleUpperCase("tr-TR").replace(/İ/g, "I");
 
 /**
  * Fon arama: kod yazılanla başlıyorsa en üstte, sonra kodda geçenler, sonra
@@ -117,13 +118,13 @@ export const trUpper = (s) => String(s ?? "").toLocaleUpperCase("tr-TR");
  * Aynı gruptakiler skora göre sıralanır.
  */
 export function searchFunds(funds, query, { limit = 10, exclude = [] } = {}) {
-  const q = trUpper(query.trim());
+  const q = searchKey(query);
   if (!q) return [];
   const skip = new Set(exclude);
   const rank = (f) => {
     if (f.c.startsWith(q)) return 0;
     if (f.c.includes(q)) return 1;
-    const name = trUpper(f.n);
+    const name = searchKey(f.n);
     if (name.split(/\s+/).some((w) => w.startsWith(q))) return 2;
     if (name.includes(q)) return 3;
     return -1;

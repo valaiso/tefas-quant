@@ -1,11 +1,11 @@
-import { esc, num, pctCell, money, gradeBadge, searchFunds, COMPONENT_LABELS, RETURN_LABELS, totalPenalty } from "../util.js";
+import { esc, num, pctCell, money, gradeBadge, searchFunds, searchKey, COMPONENT_LABELS, RETURN_LABELS, totalPenalty } from "../util.js";
 import { lineChart, rebase } from "../chart.js";
 import { loadHoldings, overlap, stockName } from "../holdings.js";
 
 const MAX = 5;
 
 export async function render(app, route, store) {
-  const codes = (route.params.get("f") || "").split(",").map((s) => s.trim().toUpperCase())
+  const codes = (route.params.get("f") || "").split(",").map(searchKey)
     .filter((c) => store.byCode.has(c)).slice(0, MAX);
   const funds = codes.map((c) => store.byCode.get(c));
   const setCodes = (list) => { location.hash = `#/karsilastir?f=${list.join(",")}`; };

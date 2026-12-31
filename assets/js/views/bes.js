@@ -1,4 +1,4 @@
-import { esc, num, pct, pctCell, money, dateTR, gradeBadge, scoreBar, SIGNALS, trUpper, debounce } from "../util.js";
+import { esc, num, pct, pctCell, money, dateTR, gradeBadge, scoreBar, SIGNALS, searchKey, debounce } from "../util.js";
 import { lineChart } from "../chart.js";
 import { startIndex, windowed, windowStats, statRow, dailyStats, dailyDrawdown } from "./simulation.js";
 import { loadModelReport } from "./modelreport.js";
@@ -157,9 +157,9 @@ function renderRanking(body, funds) {
 
   const tbody = body.querySelector("#bbody");
   const draw = () => {
-    const q = trUpper(state.q.trim());
+    const q = searchKey(state.q);
     const base = funds.filter((f) => (!state.ax || !f.ax) && (!state.co || f.co === state.co) && (!state.cat || f.k === state.cat)
-      && (!q || f.c.includes(q) || trUpper(f.n).includes(q)));
+      && (!q || f.c.includes(q) || searchKey(f.n).includes(q)));
     // Not dağılımı: filtrelenmiş evren (not filtresi hariç)
     const counts = Object.fromEntries(SIGNALS.map((s) => [s.key, 0]));
     base.forEach((f) => { counts[f.sig] = (counts[f.sig] || 0) + 1; });
@@ -268,7 +268,7 @@ function bindComparator(body, m, funds) {
   const rowsEl = body.querySelector("#cmpRows");
   const drawRows = () => {
     rowsEl.innerHTML = cmp.rows.map((r, i) => {
-      const f = byCode.get((r.c || "").toUpperCase());
+      const f = byCode.get(searchKey(r.c));
       return `<div class="cmp-row">
         <input class="cmp-code" data-i="${i}" list="besCodes" value="${esc(r.c)}" placeholder="Fon kodu" maxlength="3">
         <input class="cmp-w" data-i="${i}" type="number" min="0" max="100" step="5" value="${r.w}"><span>%</span>
@@ -282,7 +282,7 @@ function bindComparator(body, m, funds) {
     const total = cmp.rows.reduce((a, r) => a + (+r.w || 0), 0);
     body.querySelector("#cmpSum").innerHTML = `Toplam: <b class="${Math.abs(total - 100) < 0.01 ? "" : "down"}">%${num(total, 0)}</b>${Math.abs(total - 100) < 0.01 ? "" : " (oranlar 100'e ölçeklenir)"}`;
     const mine = {};
-    cmp.rows.forEach((r) => { const c = (r.c || "").toUpperCase(); if (byCode.has(c) && +r.w > 0) mine[c] = (mine[c] || 0) + +r.w; });
+    cmp.rows.forEach((r) => { const c = searchKey(r.c); if (byCode.has(c) && +r.w > 0) mine[c] = (mine[c] || 0) + +r.w; });
     const codes = Object.keys(mine);
     const hists = Object.fromEntries(await Promise.all(codes.map(async (c) => [c, await besHistory(c)])));
     const bench = await benchData();
@@ -345,7 +345,7 @@ function bindComparator(body, m, funds) {
   };
   const sync = (e) => {
     const i = +e.target.dataset.i;
-    if (e.target.classList.contains("cmp-code")) cmp.rows[i].c = e.target.value.toUpperCase().trim();
+    if (e.target.classList.contains("cmp-code")) cmp.rows[i].c = searchKey(e.target.value);
     if (e.target.classList.contains("cmp-w")) cmp.rows[i].w = parseFloat(e.target.value) || 0;
   };
   rowsEl.addEventListener("change", (e) => { sync(e); drawRows(); draw(); });

@@ -1,5 +1,5 @@
 // Hisse → Fon: bir hisseyi hangi fonlar, portföyünün ne kadarıyla taşıyor? (KAP Portföy Dağılım Raporları)
-import { esc, num, dateTR, codeChip, gradeBadge, trUpper, debounce } from "../util.js";
+import { esc, num, dateTR, codeChip, gradeBadge, searchKey, debounce } from "../util.js";
 import { bindRows } from "./common.js";
 import { loadHoldings, holdersOf, stockName, stockKey } from "../holdings.js";
 
@@ -31,7 +31,7 @@ export async function render(app, route, store) {
 
   const res = app.querySelector("#sres");
   const draw = () => {
-    const q = trUpper(state.q.trim());
+    const q = searchKey(state.q);
     if (!q) {
       const top = [...count.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 40);
       res.innerHTML = `<section class="card"><div class="card-head"><h2>En çok fonda bulunan hisseler</h2></div>
@@ -43,7 +43,7 @@ export async function render(app, route, store) {
       bindRows(res);
       return;
     }
-    const hits = H.s.map(([key, name], i) => ({ i, key, name: trUpper(name), k: trUpper(key) }))
+    const hits = H.s.map(([key, name], i) => ({ i, key, name: searchKey(name), k: searchKey(key) }))
       .filter((x) => x.k === q || x.name === q || x.name.startsWith(q) || x.k.startsWith(q) || x.name.includes(q))
       .sort((a, b) => (b.name === q || b.k === q) - (a.name === q || a.k === q) || (count.get(b.i)?.n || 0) - (count.get(a.i)?.n || 0))
       .slice(0, 5);

@@ -1,4 +1,4 @@
-import { esc, num, pctCell, money, gradeBadge, codeChip, scoreBar, SIGNALS, trUpper, debounce, absCtx, absDiff, monthLong, totalPenalty } from "../util.js";
+import { esc, num, pctCell, money, gradeBadge, codeChip, scoreBar, SIGNALS, searchKey, debounce, absCtx, absDiff, monthLong, totalPenalty } from "../util.js";
 import { qualifiedToggle, includeQualified, bindQualified, bindRows, gradeCheckNote, bindSort, showSort } from "./common.js";
 
 const PAGE = 50;
@@ -66,12 +66,12 @@ export function render(app, route, store) {
 
   const body = app.querySelector("#rbody");
   const draw = () => {
-    const q = trUpper(state.q.trim());
+    const q = searchKey(state.q);
     let rows = store.funds.filter((f) =>
       (includeQualified() || !f.q) &&
       (!state.cat || f.k === state.cat) &&
       (!state.sig || f.sig === state.sig) &&
-      (!q || f.c.includes(q) || trUpper(f.n).includes(q)));
+      (!q || f.c.includes(q) || searchKey(f.n).includes(q)));
     const col = COLUMNS.find((c) => c.key === state.sort);
     rows.sort((a, b) => {
       const x = col.get(a), y = col.get(b);

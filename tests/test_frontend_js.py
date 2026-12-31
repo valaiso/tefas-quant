@@ -35,6 +35,17 @@ class FrontendJs(unittest.TestCase):
           out([{ p: { investor: 1, outflow: 1.5, anomaly: 2, founder: 10, drawdown: 3 } }, { p: { investor: 1 } }].map(totalPenalty));""")
         self.assertEqual(got, [17.5, 1])
 
+    def test_search_is_blind_to_the_turkish_i(self):
+        got = self.js("""import { searchKey, searchFunds } from "./js/util.js";
+          const F = [{ c: "ABC", n: "TI2 İZLEYEN FON", s: 99 }, { c: "TI2", n: "İŞ PORTFÖY IŞIK FONU", s: 10 }, { c: "ATI", n: "Ziraat", s: 50 }];
+          const find = (q) => searchFunds(F, q).map((f) => f.c);
+          out({ keys: ["ti2", "tı2", "TI2", " Tİ2 ", null].map(searchKey), code: ["ti2", "tı2", "Tİ2", "TI2"].map(find),
+            order: find("ti"), name: ["iş", "ış", "İŞ", "ışık", "işik", "izle", "ziraat", "ZIRAAT"].map(find) });""")
+        self.assertEqual(got["keys"], ["TI2"] * 4 + [""])
+        self.assertEqual(got["code"], [["TI2", "ABC"]] * 4)  # kodu eşleşen, skoru düşük olsa da önce
+        self.assertEqual(got["order"], ["TI2", "ATI", "ABC"])
+        self.assertEqual(got["name"], [["TI2"]] * 5 + [["ABC"]] + [["ATI"]] * 2)
+
 
 if __name__ == "__main__":
     unittest.main()

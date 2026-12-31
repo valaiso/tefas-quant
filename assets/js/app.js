@@ -1,5 +1,5 @@
 // TEFAS Quant - uygulama girişi: veri yükleme, yönlendirme, tema, arama
-import { esc, dateTR, toast } from "./util.js";
+import { esc, dateTR, toast, searchKey } from "./util.js";
 import { initPush } from "./push.js";
 import { applyTheme, toggleMode } from "./theme.js";
 import * as overview from "./views/overview.js";
@@ -81,8 +81,10 @@ async function load() {
 
 function parseRoute() {
   const [path, query = ""] = location.hash.replace(/^#\/?/, "").split("?");
-  const [view, arg] = path.split("/");
-  return { view: VIEWS[view] ? view : "genel", arg: arg ? decodeURIComponent(arg) : null, params: new URLSearchParams(query) };
+  const [view, raw] = path.split("/");
+  // Fon kodu elle küçük harfle yazılabilir (#/fon/ti2); adres yazıldığı gibi kalır
+  const arg = raw ? decodeURIComponent(raw) : null;
+  return { view: VIEWS[view] ? view : "genel", arg: arg && ["fon", "bes"].includes(view) ? searchKey(arg) : arg, params: new URLSearchParams(query) };
 }
 
 let shownPage = null;  // son gösterilen sayfa; yalnızca filtre ya da seçim değişince odak yerinde kalır
